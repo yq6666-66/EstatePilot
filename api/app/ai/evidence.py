@@ -10,6 +10,8 @@ from app.domain.profile import BudgetException
 
 from .privacy import guard_text
 
+_AMOUNT = r"[0-9零一二三四五六七八九十百千万两]+"
+
 
 class Candidate(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
@@ -40,18 +42,34 @@ def _has_number(source: str, amount: int, unit: str = "") -> bool:
     return False
 
 
-def _supported(field: str, value, quote: str) -> bool:
+def _explicit_rent_ceiling(source: str, quote: str, value: int) -> bool:
+    """A short quote may have dropped the subject, a condition or a negation."""
+    cap = re.search(rf"不(?:能|要)超过\s*({_AMOUNT})\s*(?:元|块)", quote)
+    if not cap or not _has_number(cap[1], value) or source.count(quote) != 1:
+        return False
+    offset = source.index(quote)
+    before = re.split(r"[。！？；;\n]", source[: offset + cap.start()])[-1]
+    after = source[offset + cap.end() :]
+    if re.search(r"如果|若|只要|除非|的话|仅当|前提|条件|步行|例外|并非|不是|没说", before):
+        return False
+    # Bind the ceiling to rent or to the immediately preceding monthly target.
+    subject = rf"(?:月租金?|房租|租金|租房预算|目标每月\s*{_AMOUNT}\s*元\s*[,，])"
+    return bool(
+        re.search(rf"(?:^|[,，])\s*{subject}\s*$", before) and re.match(r"\s*(?:[,，。！；;]|$)", after)
+    )
+
+
+def _supported(field: str, value, quote: str, source: str) -> bool:
     if field in {"target", "max_rent"} and re.search(r"押金|补贴|服务费|车位|[0-9][.，,][0-9]", quote):
         return False
     if field == "target":
         return _has_number(quote, value) and any(word in quote for word in ("左右", "目标", "约"))
     if field == "max_rent":
-        return (
-            _has_number(quote, value)
-            and "左右" not in quote
-            and any(word in quote for word in ("最多", "上限", "不超", "最高"))
-            and not any(word in quote for word in ("如果", "步行", "例外"))
-        )
+        if "左右" in quote or any(word in quote for word in ("如果", "步行", "例外")):
+            return False
+        if "不能超过" in quote or "不要超过" in quote:
+            return _explicit_rent_ceiling(source, quote, value)
+        return _has_number(quote, value) and any(word in quote for word in ("最多", "上限", "不超", "最高"))
     if field == "rooms":
         return _has_number(quote, value, r"(?:居|室|房)")
     if field == "rooms_required":
@@ -88,16 +106,15 @@ def _supported(field: str, value, quote: str) -> bool:
 
 def _budget_gaps(source: str, profile: dict) -> list[str]:
     """Flag possible omissions for review. Never create a value or a quote."""
-    amount = r"[0-9零一二三四五六七八九十百千万两]+"
     gaps = []
     if (
         profile["max_rent"]
         and not profile["target"]
-        and re.search(rf"(?:月租|租金|预算)[约为是\s]*{amount}\s*元?\s*左右", source)
+        and re.search(rf"(?:月租|租金|预算)[约为是\s]*{_AMOUNT}\s*元?\s*左右", source)
     ):
         gaps.append("target")
     if not profile["exception"] and re.search(
-        rf"步行[^。！？\n]{{0,40}}{amount}\s*分钟[^。！？\n]{{0,24}}{amount}\s*(?:元|块)", source
+        rf"步行[^。！？\n]{{0,40}}{_AMOUNT}\s*分钟[^。！？\n]{{0,24}}{_AMOUNT}\s*(?:元|块)", source
     ):
         gaps.append("exception")
     return gaps
@@ -124,13 +141,19 @@ def review_candidate(raw: str, source: str, current: dict) -> dict:
     for key in candidate.changes:
         value = validated[key]
         quote = candidate.evidence[key]
-        if value is None or not quote.strip() or quote not in source or not _supported(key, value, quote):
+        if (
+            value is None
+            or not quote.strip()
+            or quote not in source
+            or not _supported(key, value, quote, source)
+        ):
             uncertain.append(key)
             continue
         changes[key] = value
         evidence[key] = quote
     if "rooms_required" in changes and (
-        "rooms" not in changes or not _supported("rooms", changes["rooms"], evidence["rooms_required"])
+        "rooms" not in changes
+        or not _supported("rooms", changes["rooms"], evidence["rooms_required"], source)
     ):
         uncertain.append("rooms_required")
         del changes["rooms_required"]

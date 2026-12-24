@@ -71,7 +71,7 @@ def blocked_by_gate(focus, source):
 
     def possible(name, target):
         return any(
-            _supported(name, target, source[i:j])
+            _supported(name, target, source[i:j], source)
             for i in range(len(source))
             for j in range(i + 1, len(source) + 1)
         )

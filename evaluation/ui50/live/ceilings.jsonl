@@ -1,0 +1,10 @@
+{"id": "B01", "source": "我想租两居，目标每月 2800 元，不能超过 3100 元，周六是否有空还得再确认。", "amount": 3100, "quote": "不能超过 3100 元", "before": false, "after": true}
+{"id": "B02", "source": "两居优先，月租不能超过3200元，意向区域是云港北区。", "amount": 3200, "quote": "月租不能超过3200元", "before": false, "after": true}
+{"id": "B03", "source": "一居优先，月租不能超过2200元，入住时间是下月初。", "amount": 2200, "quote": "月租不能超过2200元", "before": false, "after": true}
+{"id": "B04", "source": "只接受三居，月租不能超过5300元，看房意向是周日下午。", "amount": 5300, "quote": "月租不能超过5300元", "before": false, "after": true}
+{"id": "B05", "source": "两居优先，月租不能超过3900元，目标月租是3600元。", "amount": 3900, "quote": "月租不能超过3900元", "before": false, "after": true}
+{"id": "B06", "source": "一居优先，月租不能超过2700元，意向区域是南湾公园附近。", "amount": 2700, "quote": "月租不能超过2700元", "before": false, "after": true}
+{"id": "B07", "source": "只接受三居，月租不能超过4600元，入住时间是两周内。", "amount": 4600, "quote": "月租不能超过4600元", "before": false, "after": true}
+{"id": "B08", "source": "两居优先，月租不能超过3700元，看房意向是工作日晚七点。", "amount": 3700, "quote": "月租不能超过3700元", "before": false, "after": true}
+{"id": "B09", "source": "一居优先，月租不能超过3100元，目标月租是2850元。", "amount": 3100, "quote": "月租不能超过3100元", "before": false, "after": true}
+{"id": "B10", "source": "只接受三居，月租不能超过4900元，意向区域是云港西区。", "amount": 4900, "quote": "月租不能超过4900元", "before": false, "after": true}

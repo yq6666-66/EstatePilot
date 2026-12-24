@@ -156,6 +156,55 @@ def test_candidate_rejects_fictional_and_unsupported_quotes():
     assert result["profile"]["max_rent"] is None and result["profile"]["cat"] is None
 
 
+@pytest.mark.parametrize(
+    ("source", "quote", "amount"),
+    [
+        ("想租两居，目标每月 2600 元，不能超过 2900 元，周末待定。", "不能超过 2900 元", 2900),
+        ("一居优先，月租不能超过2400元，下个月入住。", "月租不能超过2400元", 2400),
+        ("房租不要超过三千二百元。", "不要超过三千二百元", 3200),
+    ],
+)
+def test_explicit_rent_ceiling_accepts_exact_evidence(source, quote, amount):
+    raw = json.dumps({"changes": {"max_rent": amount}, "evidence": {"max_rent": quote}, "questions": []})
+    result = review_candidate(raw, source, {})
+    assert result["profile"]["max_rent"] == amount
+    assert result["profile"]["target"] is None
+    assert result["evidence"] == {"max_rent": quote}
+    assert not result["unverified"]
+
+
+def test_explicit_ceiling_without_a_candidate_does_not_fill_in_rent():
+    raw = json.dumps({"changes": {}, "evidence": {}, "questions": []})
+    result = review_candidate(raw, "月租不要超过4200元。", {})
+    assert result["profile"]["max_rent"] is None
+    assert result["evidence"] == {}
+
+
+@pytest.mark.parametrize(
+    ("source", "quote", "amount"),
+    [
+        ("通勤不能超过40分钟。", "不能超过40分钟", 40),
+        ("押金不能超过3100元。", "不能超过3100元", 3100),
+        ("物业费不要超过300元。", "不要超过300元", 300),
+        ("车位月租不能超过500元。", "月租不能超过500元", 500),
+        ("如果离地铁近，月租不能超过3500元。", "月租不能超过3500元", 3500),
+        ("步行十分钟以内，月租不能超过3500元。", "不能超过3500元", 3500),
+        ("月租不能低于3100元。", "月租不能低于3100元", 3100),
+        ("我没说月租不能超过3100元。", "月租不能超过3100元", 3100),
+        ("月租不能超过3100元左右。", "不能超过3100元", 3100),
+        ("押金不能超过3100元，月租不能超过3100元。", "不能超过3100元", 3100),
+        ("月租不能超过3100元，目标是2800元。", "月租不能超过3100元，目标是2800元", 2800),
+        ("月租不要超过13100元。", "不要超过13100元", 3100),
+    ],
+)
+def test_explicit_rent_ceiling_checks_source_scope_and_amount(source, quote, amount):
+    raw = json.dumps({"changes": {"max_rent": amount}, "evidence": {"max_rent": quote}, "questions": []})
+    result = review_candidate(raw, source, {"max_rent": 2500})
+    assert result["profile"]["max_rent"] == 2500
+    assert "max_rent" in result["unverified"]
+    assert result["evidence"] == {}
+
+
 @pytest.mark.parametrize("case", ["first", "update", "full"])
 def test_replay_evidence_preserves_room_requirements_in_candidate_review(case):
     source = EXAMPLES[case][1]
