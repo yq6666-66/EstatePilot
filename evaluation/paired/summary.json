@@ -1,0 +1,200 @@
+{
+  "pairs": 50,
+  "simulated": true,
+  "human_participants": 0,
+  "expected_groups_per_arm": 150,
+  "manual": {
+    "entry_ms": {
+      "total": 6297,
+      "mean": 125.94,
+      "median": 119.0
+    },
+    "review_ms": {
+      "total": 14858,
+      "mean": 297.16,
+      "median": 301.0
+    },
+    "save_ms": {
+      "total": 47617,
+      "mean": 952.34,
+      "median": 1072.0
+    },
+    "ui_ms": {
+      "total": 68772,
+      "mean": 1375.44,
+      "median": 1478.0
+    },
+    "wall_ms": {
+      "total": 0,
+      "mean": 0.0,
+      "median": 0.0
+    },
+    "transfer_ms": {
+      "total": 0,
+      "mean": 0.0,
+      "median": 0.0
+    },
+    "total_ms": {
+      "total": 68772,
+      "mean": 1375.44,
+      "median": 1478.0
+    },
+    "steps": {
+      "total": 766,
+      "mean": 15.32,
+      "median": 15.0
+    },
+    "clicks": {
+      "total": 516,
+      "mean": 10.32,
+      "median": 10.0
+    },
+    "fills": {
+      "total": 250,
+      "mean": 5.0,
+      "median": 5.0
+    },
+    "edits": {
+      "total": 150,
+      "mean": 3.0,
+      "median": 3.0
+    },
+    "first_correct": {
+      "total": 0,
+      "mean": 0.0,
+      "median": 0.0
+    },
+    "final_correct": {
+      "total": 150,
+      "mean": 3.0,
+      "median": 3.0
+    },
+    "first_exact": 0,
+    "first_extra": 0,
+    "first_different": {
+      "max_rent": 50,
+      "rooms": 50,
+      "target": 13,
+      "area": 13,
+      "move_in": 12,
+      "rooms_required": 16,
+      "viewing": 12
+    },
+    "final_exact": 50,
+    "final_extra": 0,
+    "final_different": {},
+    "operations": {
+      "add:rooms": 50,
+      "add:max_rent": 50,
+      "add:target": 13,
+      "add:area": 13,
+      "add:move_in": 12,
+      "add:viewing": 12
+    },
+    "edited_cases": 50
+  },
+  "live": {
+    "entry_ms": {
+      "total": 5976,
+      "mean": 119.52,
+      "median": 115.5
+    },
+    "review_ms": {
+      "total": 754,
+      "mean": 15.08,
+      "median": 7.0
+    },
+    "save_ms": {
+      "total": 48525,
+      "mean": 970.5,
+      "median": 1073.5
+    },
+    "ui_ms": {
+      "total": 55255,
+      "mean": 1105.1,
+      "median": 1193.5
+    },
+    "wall_ms": {
+      "total": 54866,
+      "mean": 1097.32,
+      "median": 1017.0
+    },
+    "transfer_ms": {
+      "total": 1517,
+      "mean": 30.34,
+      "median": 27.5
+    },
+    "total_ms": {
+      "total": 111638,
+      "mean": 2232.76,
+      "median": 2158.0
+    },
+    "steps": {
+      "total": 312,
+      "mean": 6.24,
+      "median": 6.0
+    },
+    "clicks": {
+      "total": 258,
+      "mean": 5.16,
+      "median": 5.0
+    },
+    "fills": {
+      "total": 54,
+      "mean": 1.08,
+      "median": 1.0
+    },
+    "edits": {
+      "total": 4,
+      "mean": 0.08,
+      "median": 0.0
+    },
+    "first_correct": {
+      "total": 146,
+      "mean": 2.92,
+      "median": 3.0
+    },
+    "final_correct": {
+      "total": 150,
+      "mean": 3.0,
+      "median": 3.0
+    },
+    "first_exact": 46,
+    "first_extra": 0,
+    "first_different": {
+      "rooms": 2,
+      "target": 2
+    },
+    "final_exact": 50,
+    "final_extra": 0,
+    "final_different": {},
+    "operations": {
+      "add:rooms": 2,
+      "add:target": 2
+    },
+    "edited_cases": 4
+  },
+  "difference": {
+    "ui_ms": {
+      "manual_minus_live": 13517,
+      "median_manual_minus_live": 304.5,
+      "fraction_of_manual": 0.19654801372651662,
+      "live_lower": 37,
+      "tied": 0
+    },
+    "total_ms": {
+      "manual_minus_live": -42866,
+      "median_manual_minus_live": -850.5,
+      "fraction_of_manual": -0.6233059966265341,
+      "live_lower": 0,
+      "tied": 0
+    },
+    "steps": {
+      "manual_minus_live": 454,
+      "median_manual_minus_live": 9.0,
+      "fraction_of_manual": 0.5926892950391645,
+      "live_lower": 50,
+      "tied": 0
+    }
+  }
+}

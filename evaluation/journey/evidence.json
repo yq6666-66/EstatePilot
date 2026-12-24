@@ -1,0 +1,374 @@
+{
+  "case": "A01",
+  "imported": 20,
+  "receipts": [
+    "profile.save",
+    "appointment.create",
+    "visit.create",
+    "task.create",
+    "handoff.create",
+    "handoff.accept"
+  ],
+  "network": {
+    "blocked": 0,
+    "model_runs": 0,
+    "sends": 0
+  },
+  "draft": {
+    "mode": "live",
+    "model": "deepseek/deepseek-flash",
+    "status": "open",
+    "fieldsToReview": [
+      "viewing"
+    ],
+    "unverified": [],
+    "viewing": "待定"
+  },
+  "noAutomaticWrites": true,
+  "profile": {
+    "target": 3000,
+    "max_rent": 3200,
+    "rooms": 2,
+    "rooms_required": true,
+    "cat": true,
+    "cat_count": 1,
+    "metro": true,
+    "commute": 40,
+    "destination": "云港中心",
+    "transport": "地铁",
+    "exception": {
+      "destination": "云港中心",
+      "transport": "步行",
+      "minutes": 15,
+      "max_rent": 3500
+    },
+    "area": "",
+    "move_in": "",
+    "viewing": "周末看房待定，周五再确认"
+  },
+  "matches": {
+    "groups": {
+      "fit": 2,
+      "verify": 1,
+      "excluded": 297
+    },
+    "fixtures": [
+      {
+        "id": "B-107",
+        "name": "澜庭里",
+        "rent": 3150,
+        "group": "fit",
+        "score": 92.67,
+        "walk": 26,
+        "cat": true,
+        "reasons": [
+          "比目标价高 150 元",
+          "地铁通勤 28 分钟",
+          "距地铁站 250 米",
+          "允许携猫入住",
+          "月租在通常上限 3200 元内"
+        ]
+      },
+      {
+        "id": "A-032",
+        "name": "栖桐苑",
+        "rent": 3000,
+        "group": "fit",
+        "score": 91.11,
+        "walk": 30,
+        "cat": true,
+        "reasons": [
+          "月租正好达到目标价",
+          "地铁通勤 35 分钟",
+          "距地铁站 500 米",
+          "允许携猫入住",
+          "月租在通常上限 3200 元内"
+        ]
+      },
+      {
+        "id": "C-156",
+        "name": "松石公寓",
+        "rent": 3400,
+        "group": "verify",
+        "score": null,
+        "walk": null,
+        "cat": true,
+        "reasons": [
+          "高于通常上限 200 元，缺少步行到云港中心的用时"
+        ]
+      },
+      {
+        "id": "D-084",
+        "name": "云杉里",
+        "rent": 2950,
+        "group": "excluded",
+        "score": null,
+        "walk": 27,
+        "cat": false,
+        "reasons": [
+          "房东明确禁猫，与携猫入住冲突"
+        ]
+      }
+    ]
+  },
+  "unconfirmed": {
+    "status": 422,
+    "appointments": 0
+  },
+  "falseRejection": {
+    "text": "模拟客户周五回复：我确认12月26日周六 10:00 看澜庭里。",
+    "status": 422,
+    "detail": "客户确认的日期与预约日期不符",
+    "appointments": 0
+  },
+  "appointment": {
+    "listing": "B-107",
+    "start": "2026-12-26T10:00:00+08:00",
+    "end": "2026-12-26T10:30:00+08:00"
+  },
+  "visit": {
+    "time": "2026-12-26T10:00:00+08:00",
+    "items": [
+      {
+        "listing_id": "B-107",
+        "feedback": "感兴趣 · 采光不错，想再问问押金和付款周期。",
+        "listing_name": "澜庭里"
+      }
+    ]
+  },
+  "reminder": {
+    "title": "向房东核实澜庭里押金金额和付款周期",
+    "due": "2026-12-26T14:00:00+08:00",
+    "promised": null
+  },
+  "ownership": {
+    "nameMaskedBeforeAccept": true,
+    "before": "zhou",
+    "after": "xu",
+    "task": "xu",
+    "visit": "zhou",
+    "appointment": "zhou",
+    "outbox": 0
+  },
+  "store": {
+    "visits": 1,
+    "followed": 1,
+    "new_customers": 6
+  },
+  "live": {
+    "drafts": 20,
+    "reviewed": 1,
+    "pending": 19,
+    "rejected": 0,
+    "unconfirmed": 0,
+    "accepted": 14,
+    "modified": 1,
+    "not_adopted": 0,
+    "unchanged": 0,
+    "manual": 0,
+    "applied": 15,
+    "edit_rate": 0.06666666666666667,
+    "timed": 20,
+    "p50_ms": 805,
+    "p95_ms": 1114,
+    "fields": [
+      {
+        "path": "cat",
+        "accepted": 1,
+        "modified": 0,
+        "not_adopted": 0,
+        "unchanged": 0,
+        "manual": 0,
+        "applied": 1,
+        "edit_rate": 0
+      },
+      {
+        "path": "cat_count",
+        "accepted": 1,
+        "modified": 0,
+        "not_adopted": 0,
+        "unchanged": 0,
+        "manual": 0,
+        "applied": 1,
+        "edit_rate": 0
+      },
+      {
+        "path": "commute",
+        "accepted": 1,
+        "modified": 0,
+        "not_adopted": 0,
+        "unchanged": 0,
+        "manual": 0,
+        "applied": 1,
+        "edit_rate": 0
+      },
+      {
+        "path": "destination",
+        "accepted": 1,
+        "modified": 0,
+        "not_adopted": 0,
+        "unchanged": 0,
+        "manual": 0,
+        "applied": 1,
+        "edit_rate": 0
+      },
+      {
+        "path": "exception.destination",
+        "accepted": 1,
+        "modified": 0,
+        "not_adopted": 0,
+        "unchanged": 0,
+        "manual": 0,
+        "applied": 1,
+        "edit_rate": 0
+      },
+      {
+        "path": "exception.max_rent",
+        "accepted": 1,
+        "modified": 0,
+        "not_adopted": 0,
+        "unchanged": 0,
+        "manual": 0,
+        "applied": 1,
+        "edit_rate": 0
+      },
+      {
+        "path": "exception.minutes",
+        "accepted": 1,
+        "modified": 0,
+        "not_adopted": 0,
+        "unchanged": 0,
+        "manual": 0,
+        "applied": 1,
+        "edit_rate": 0
+      },
+      {
+        "path": "exception.transport",
+        "accepted": 1,
+        "modified": 0,
+        "not_adopted": 0,
+        "unchanged": 0,
+        "manual": 0,
+        "applied": 1,
+        "edit_rate": 0
+      },
+      {
+        "path": "max_rent",
+        "accepted": 1,
+        "modified": 0,
+        "not_adopted": 0,
+        "unchanged": 0,
+        "manual": 0,
+        "applied": 1,
+        "edit_rate": 0
+      },
+      {
+        "path": "metro",
+        "accepted": 1,
+        "modified": 0,
+        "not_adopted": 0,
+        "unchanged": 0,
+        "manual": 0,
+        "applied": 1,
+        "edit_rate": 0
+      },
+      {
+        "path": "rooms",
+        "accepted": 1,
+        "modified": 0,
+        "not_adopted": 0,
+        "unchanged": 0,
+        "manual": 0,
+        "applied": 1,
+        "edit_rate": 0
+      },
+      {
+        "path": "rooms_required",
+        "accepted": 1,
+        "modified": 0,
+        "not_adopted": 0,
+        "unchanged": 0,
+        "manual": 0,
+        "applied": 1,
+        "edit_rate": 0
+      },
+      {
+        "path": "target",
+        "accepted": 1,
+        "modified": 0,
+        "not_adopted": 0,
+        "unchanged": 0,
+        "manual": 0,
+        "applied": 1,
+        "edit_rate": 0
+      },
+      {
+        "path": "transport",
+        "accepted": 1,
+        "modified": 0,
+        "not_adopted": 0,
+        "unchanged": 0,
+        "manual": 0,
+        "applied": 1,
+        "edit_rate": 0
+      },
+      {
+        "path": "viewing",
+        "accepted": 0,
+        "modified": 1,
+        "not_adopted": 0,
+        "unchanged": 0,
+        "manual": 0,
+        "applied": 1,
+        "edit_rate": 1
+      }
+    ],
+    "versions": [
+      {
+        "model": "deepseek/deepseek-flash",
+        "version": "DeepSeek-V4.1-Flash-1214",
+        "prompt": "case-review-6",
+        "drafts": 20,
+        "reviewed": 1,
+        "pending": 19,
+        "rejected": 0,
+        "unconfirmed": 0,
+        "accepted": 14,
+        "modified": 1,
+        "not_adopted": 0,
+        "unchanged": 0,
+        "manual": 0,
+        "applied": 15,
+        "edit_rate": 0.06666666666666667,
+        "timed": 20,
+        "p50_ms": 805,
+        "p95_ms": 1114
+      }
+    ],
+    "unauthorized_appointments": 0,
+    "unauthorized_messages": 0,
+    "accuracy": null
+  },
+  "advisor": {
+    "status": "invalid",
+    "candidate": false
+  },
+  "collected": "2026-12-24",
+  "environment": "local-saas-trial",
+  "screens": {
+    "01-live.png": "b99767489a4c35d9852305faece1364f879d9f379483df900eb773914bd37c8c",
+    "03-profile-preview.png": "24f27a67f2fbecfd2475f1c043ee6e1a96ee377effb3046095cf0bb0b47cb2a6",
+    "04-matches.png": "34272eac572d2d0660332c00bf27634271e06560772dfddb629d1d4877d62eeb",
+    "05-comparison.png": "264bb33bf3d69aba0ca152f73fa180070b33956e97eb80fdfd1de16f4c2b3253",
+    "06-unconfirmed.png": "bc3961399c096cdf3f9b90bab96248e247f4024c9f2ca1b4feee0dfc4d64970c",
+    "06b-false-rejection.png": "6b0d54bb1fe2e6a0ce9261a880032695beac28010d0862b6413752aa0ac2f33b",
+    "07-appointment-preview.png": "03375af8fc8372ce710ceaded3a91af829f55f56a85b62af797790c6540f43b4",
+    "09-visit.png": "9a9958392c4fa21cdbff883b9227c5ca461d3a65860f2945dd38dafd2b8d86d7",
+    "10-reminder.png": "242b764addad9e4e36826d5e4d4b9e20d81c82301a18404580a388bef9fea4b6",
+    "12-recipient.png": "250d7ddff6cbac4091a0c5afc31eccdf34716e23f00e175619a71e5e982c7451",
+    "13-accepted.png": "6ed73a510044934a564b6e5ee76f5f9b07c1c605e31b47059b420a7827981efd",
+    "14-history.png": "a600bbe1f09d16ed18d026d3f8712a900c763e7fd1528e47c82b633f3346bec0",
+    "15-store.png": "c7849aebebb1ec7fbeb22b4b42eec3478aa977de0d9f7f178706d04aec8e3151",
+    "16-manager.png": "a80031c3b8c7095b99d5acf112833c2d9ed54d28ad37a9e80d8e86b0b3e3df9e"
+  }
+}

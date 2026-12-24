@@ -1,0 +1,94 @@
+{
+  "manifest_sha256": "e65781c16259e88b2da5b0f95a14c853f1160d1cf1cfd23403cd9381a243cc2e",
+  "contract": {
+    "base_url": "https://api.deepseek.com",
+    "input_rate": 2000,
+    "model_key": "deepseek/deepseek-flash",
+    "output_rate": 8000,
+    "prompt": "case-review-7",
+    "protocol": "requirements-customer-v1",
+    "template_sha256": "f92dd09b8807bb3490434dfe666398d6d61b35ef94737c63916e47d8ce63e9c8",
+    "version": "DeepSeek-V4.1-Flash-1214"
+  },
+  "calls": 100,
+  "statuses": {
+    "candidate": 97,
+    "invalid": 3
+  },
+  "fee": "0.218636",
+  "max_cost_fen": 42,
+  "p50_ms": 702,
+  "p95_ms": 1304,
+  "fields": {
+    "target": {
+      "blank": 73,
+      "missing": 20,
+      "failed_blank": 2,
+      "failed_positive": 1,
+      "hit": 4
+    },
+    "max_rent": {
+      "blank": 70,
+      "missing": 23,
+      "failed_positive": 2,
+      "failed_blank": 1,
+      "hit": 4
+    },
+    "rooms": {
+      "blank": 70,
+      "failed_blank": 1,
+      "hit": 19,
+      "failed_positive": 2,
+      "extra": 5,
+      "missing": 3
+    },
+    "commute": {
+      "blank": 75,
+      "failed_blank": 2,
+      "missing": 21,
+      "failed_positive": 1,
+      "hit": 1
+    }
+  },
+  "groups": {
+    "信息缺失": {
+      "blank": 69,
+      "failed_blank": 3,
+      "failed_positive": 1,
+      "extra": 2,
+      "hit": 3,
+      "missing": 2
+    },
+    "否定或冲突": {
+      "blank": 77,
+      "missing": 3
+    },
+    "多轮更正": {
+      "missing": 7,
+      "blank": 67,
+      "failed_blank": 3,
+      "failed_positive": 1,
+      "hit": 1,
+      "extra": 1
+    },
+    "完整明确": {
+      "missing": 49,
+      "hit": 24,
+      "failed_positive": 4,
+      "extra": 2,
+      "blank": 1
+    },
+    "模糊偏好": {
+      "blank": 74,
+      "missing": 6
+    }
+  },
+  "overall": {
+    "blank": 288,
+    "missing": 67,
+    "failed_blank": 6,
+    "failed_positive": 6,
+    "hit": 28,
+    "extra": 5
+  }
+}

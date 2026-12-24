@@ -215,8 +215,13 @@ def test_actual_candidate_validation_and_frozen_settlement(worker, monkeypatch):
         return send
 
     monkeypatch.setattr(runner.compatible, "prepare", prepare)
-    row = runner._one(*worker)
+    def reference(raw, source, profile):
+        assert raw == GOOD.content and "预算三千左右" in source and not profile
+        return {"profile": {}, "evidence": {}}
+
+    row = runner._one(*worker, reference=reference)
     assert row["state"] == "first" and row["candidate"]["profile"]["target"] == 3000
+    assert row["reference"] == {"profile": {}, "evidence": {}}
     with pytest.raises(runner.Blocked):
         runner._one(*worker)
     assert len(calls) == 1
@@ -270,6 +275,38 @@ def test_started_failures_never_expose_draft_and_do_not_release_uncertain_cost(w
     unknown = status in {"timeout", "unknown_usage", "failed"}
     assert (row["receipt"]["charged"] is None) == unknown
     assert row["receipt"]["held"] == ("0.024576" if unknown else "0")
+
+
+def test_continue_after_timeout_only_starts_unattempted_cases(batch, worker, monkeypatch):
+    # Keep the isolated in-memory database for the second worker process simulation.
+    monkeypatch.setattr(worker[0], "dispose", lambda: None)
+    seen = []
+
+    def prepare(_, __, spec):
+        def send():
+            seen.append(spec.source)
+            if len(seen) == 2:
+                raise TimeoutError()
+            return GOOD
+
+        return send
+
+    monkeypatch.setattr(runner.compatible, "prepare", prepare)
+    initial = runner.run_frozen(batch)
+    assert initial["states"] == {"first": 1, "timeout": 1, "not_started": 98}
+    file = batch / "results.jsonl"
+    raw = file.read_bytes()
+    with pytest.raises(runner.Blocked):
+        runner.run_frozen(batch, resume_sha256="0" * 64)
+    assert len(seen) == 2
+    result = runner.run_frozen(batch, resume_sha256=sha256(raw).hexdigest())
+    assert result["states"] == {"first": 99, "timeout": 1}
+    assert result["held_cny"] == "0.024576" and result["settled"] == 99
+    assert len(seen) == len(set(seen)) == 100
+    assert file.read_bytes() == raw
+    assert (batch / "continued.jsonl").read_bytes().splitlines()[:2] == raw.splitlines()[:2]
+    with pytest.raises(runner.Blocked):
+        runner.run_frozen(batch, resume_sha256=sha256(raw).hexdigest())
 
 
 def test_partial_batch_no_retry_and_no_final_never_fabricates_edits(batch, worker, monkeypatch):

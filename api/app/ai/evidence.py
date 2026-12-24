@@ -9,6 +9,7 @@ from app.domain import validate_profile
 from app.domain.profile import BudgetException
 
 from .privacy import guard_text
+from .rent_evidence import supported_price
 
 _AMOUNT = r"[0-9零一二三四五六七八九十百千万两]+"
 _BREAK = r"[，,。！？；;、\n]"
@@ -148,15 +149,33 @@ def _rent_supported(field: str, value: int, quote: str, source: str) -> bool:
     )
 
 
-def _commute_supported(value: int, quote: str, clause: str) -> bool:
-    if re.search(r"(?:到|去|至).{0,8}(?:公交站|地铁|车站)|配送|外卖|等车|往返|送达", clause):
+def _commute_supported(value: int, quote: str, clause: str, context: str) -> bool:
+    # A mode-specific leg or a recreational trip cannot set the door-to-door commute.
+    if re.search(
+        r"(?:这|那|仅|其中|单独|的|一)一?段|接驳|换乘时间|仅算|只算|不算步行"
+        r"|高速(?:公路)?(?:口|入口|出口)|收费站|度假|郊游|周末出游|自驾游",
+        clause,
+    ):
         return False
-    if not re.search(r"通勤|单程|上班|到岗|路程|到.{1,10}(?:走路|骑车)|坐(?:公交|班车|地铁)到", clause):
+    if re.search(r"(?:到|去|至).{0,8}(?:公交站|地铁站?|车站)|配送|外卖|等车|往返|送达|排队|候车", clause):
         return False
+    if re.search(r"如果|若是|例外|加价|才愿意|才接受|可以加|加到", context):
+        return False
+    travel = (
+        r"通勤|单程|上下?班|到岗|路程|下班|赶到|到公司|路上|坐(?:公交|班车|地铁)到"
+        r"|(?:走路|骑车|骑行|驾车|开车|打车|步行|骑电动车|骑自行车|骑单车|坐车|搭车|乘车)"
+    )
+    if not re.search(travel, context) or re.search(r"倒计时|等候|停留|休息|休闲|遛狗|锻炼|散步|运动", context):
+        return False
+    if not re.search(r"通勤|单程|上班|下班|到岗|到|去|至|从家|路上|班车|路程|骑行", context):
+        return False
+    durations = re.sub(r"超过几分钟(?:不影响|也行|没关系)", "", clause)
+    if len(re.findall(r"分钟|小时|刻钟", durations)) != 1:
+        return False
+    if "一刻钟" in clause:
+        return value == 15 and "一刻钟" in quote and not re.search(rf"{_AMOUNT}一刻钟", clause)
     if "半小时" in clause:
         return value == 30 and "半小时" in quote and not re.search(rf"{_AMOUNT}个?半小时", clause)
-    if "小时" in clause and "分钟" in clause:
-        return False
     return all(
         _has_number(text, value, "分钟")
         or (value % 60 == 0 and _has_number(text, value // 60, r"个?小时(?!半)"))
@@ -168,11 +187,19 @@ def _supported(field: str, value, quote: str, source: str) -> bool:
     if not quote.strip() or quote not in source or field in _pending(source):
         return False
     if field in {"target", "max_rent"}:
-        return _rent_supported(field, value, quote, source)
+        return _rent_supported(field, value, quote, source) or supported_price(field, value, quote, source)
     start = source.index(quote)
     after = source[start + len(quote) :]
     clause = re.split(_BREAK, source[:start])[-1] + quote + re.split(_BREAK, after)[0]
     if field in {"rooms", "rooms_required"}:
+        # The profile has no representation for a range or a minimum number of rooms.
+        if re.search(
+            rf"(?:至少|起码|最少|不低于|不少于|最多|不超过).{{0,5}}{_ROOM}"
+            rf"|{_ROOM}\s*(?:起步|以上|以下|及以上|(?:或|到|至|和|、)\s*{_ROOM})"
+            rf"|{_AMOUNT}\s*(?:或|到|至|、)\s*{_ROOM}|{_ROOM}\s*{_ROOM}",
+            clause,
+        ):
+            return False
         if re.search(r"也(?:成|行|可以|能接受|愿意)", clause) and re.search(
             rf"{_ROOM}.{{0,8}}(?:最好|首选|理想)|(?:优先|首选).{{0,8}}{_ROOM}", source[:start]
         ):
@@ -185,8 +212,15 @@ def _supported(field: str, value, quote: str, source: str) -> bool:
             return value is True and bool(re.search(_HARD_ROOM, quote))
         return _has_number(quote, value, r"(?:居|室|房)") and _has_number(clause, value, r"(?:居|室|房)")
     if field == "commute":
+        # A short duration can refer back to the journey immediately before it.
+        prefix = re.split(r"[。！？；;\n]", source[:start])[-1]
+        context = (prefix + quote + re.split(_BREAK, after)[0]).strip()
+        if not re.search(r"通勤|单程|上班|下班|路程|到岗", clause) and re.search(
+            r"(?:公交站|地铁站|快递|送餐|排队|往返|等车)", context
+        ):
+            return False
         return not re.search(r"(?:通勤|单程).{0,8}(?:改|必须控制)", after) and _commute_supported(
-            value, quote, clause
+            value, quote, clause, context
         )
     if field == "cat":
         if value is False:

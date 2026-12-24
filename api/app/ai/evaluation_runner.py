@@ -4,6 +4,7 @@ import json
 import os
 from collections import Counter
 from decimal import Decimal
+from hashlib import sha256
 from pathlib import Path
 from time import monotonic
 
@@ -39,7 +40,9 @@ from .evaluation_inputs import (
     VERSION,
     check_freeze,
     inspect_cases,
+    parse,
     private_directory,
+    read_private,
 )
 
 POOL = "evaluation"
@@ -100,7 +103,7 @@ def _dispatch(send, source):
     return reply, candidate, status, int((monotonic() - start) * 1000)
 
 
-def _one(engine, manifest, digest, revision, item):
+def _one(engine, manifest, digest, revision, item, *, reference=None):
     _authorized(digest)
     workspace = "evaluation_" + token_hash(manifest.batch)
     request = token_hash(json.dumps([workspace, item.id, MODEL_KEY, VERSION, 1]))
@@ -177,12 +180,64 @@ def _one(engine, manifest, digest, revision, item):
         result = {"state": "failed", "receipt": receipt(entry)}
         if entry.status == "candidate" and candidate is not None:
             result.update(state="first", candidate=candidate)
+            # Compare only approved, validated replies, never a withheld response.
+            # An offline reference may read the same bytes but cannot change the live result.
+            if reference is not None:
+                try:
+                    result["reference"] = reference(reply.content, item.source, {})
+                except ValueError:
+                    result["reference"] = None
         elif entry.status == "timeout":
             result.update(state="timeout")
         return result
 
 
-def run_frozen(directory: Path) -> dict:
+def _checked_prefix(db, directory, manifest, digest, questions, prior_sha256):
+    """Pin a stopped snapshot and reconcile all starts before considering its untouched suffix."""
+    raw = read_private(directory, "results.jsonl")
+    if sha256(raw).hexdigest() != prior_sha256:
+        raise Blocked("中断快照已变化。")
+    workspace = "evaluation_" + token_hash(manifest.batch)
+    bills = {
+        row.id: row
+        for row in db.scalars(
+            select(Attempt).where(Attempt.pool == POOL, Attempt.workspace == workspace)
+        )
+    }
+    prefix = {}
+    stopped = False
+    for q, line in zip(questions, raw.splitlines(), strict=True):
+        row = parse(line)
+        if row.get("id") != q.id or row.get("manifest_sha256") != digest:
+            raise Blocked("快照与冻结清单不一致。")
+        if row.get("state") == "not_started":
+            if "receipt" in row or "candidate" in row:
+                raise Blocked("未启动任务已有记录。")
+            stopped = True
+            continue
+        bill = row.get("receipt", {})
+        item = bills.pop(bill.get("id"), None)
+        if (
+            stopped
+            or item is None
+            or item.case_id != q.fingerprint
+            or item.prompt != PROMPT_VERSION
+            or item.model_key != MODEL_KEY
+            or item.version != VERSION
+            or item.task != TASK
+            or item.status not in {"candidate", "invalid", "timeout"}
+            or bill != receipt(item)
+            or row["state"] != {"candidate": "first", "invalid": "failed", "timeout": "timeout"}[item.status]
+            or ("candidate" in row) != (item.status == "candidate")
+        ):
+            raise Blocked("请核对既有回执，不能重新发起。")
+        prefix[q.id] = row
+    if bills or not prefix or not stopped:
+        raise Blocked("账本与可续跑范围不符。")
+    return prefix
+
+
+def run_frozen(directory: Path, *, reference=None, resume_sha256=None) -> dict:
     """Execute only a separately approved immutable batch. Never initialize the SaaS database."""
     directory = private_directory(directory)
     summary, questions = inspect_cases(directory)
@@ -199,26 +254,30 @@ def run_frozen(directory: Path) -> dict:
     try:
         with Session(engine) as db:
             revision, _ = _target(db)
+            prefix = {}
+            if resume_sha256 is not None:
+                prefix = _checked_prefix(db, directory, manifest, digest, questions, resume_sha256)
         counts = Counter()
         held, charged = Decimal(0), Decimal(0)
         settled = 0
         reason = None
-        with (directory / "results.jsonl").open("x", encoding="utf-8") as stream:
+        path = directory / ("continued.jsonl" if prefix else "results.jsonl")
+        with path.open("x", encoding="utf-8") as stream:
             for item in questions:
-                result = {"state": "not_started"}
-                if not reason:
+                result = prefix.get(item.id, {"state": "not_started"})
+                if item.id not in prefix and not reason:
                     try:
-                        result = _one(engine, manifest, digest, revision, item)
+                        result = _one(engine, manifest, digest, revision, item, reference=reference)
                     except Blocked as exc:
                         reason = str(exc)
-                    else:
-                        bill = result["receipt"]
-                        held += Decimal(bill["held"])
-                        if bill["charged"] is not None:
-                            charged += Decimal(bill["charged"])
-                            settled += 1
-                        if bill["status"] not in {"candidate", "invalid"}:
-                            reason = "请求失败、超时、未核用量或版本已变化。"
+                if "receipt" in result:
+                    bill = result["receipt"]
+                    held += Decimal(bill["held"])
+                    if bill["charged"] is not None:
+                        charged += Decimal(bill["charged"])
+                        settled += 1
+                    if item.id not in prefix and bill["status"] not in {"candidate", "invalid"}:
+                        reason = "请求失败、超时、未核用量或版本已变化。"
                 counts[result["state"]] += 1
                 row = {"id": item.id, "manifest_sha256": digest, **result}
                 stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")

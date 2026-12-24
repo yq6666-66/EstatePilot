@@ -28,6 +28,7 @@ def main():
         "run", help="仅供已获单独授权的服务端评测进程使用，会产生费用"
     )
     execute.add_argument("directory", type=Path)
+    execute.add_argument("--resume-sha256", help="显式核对停机快照和原回执，仅启动剩余题")
     args = parser.parse_args()
     try:
         directory = private_directory(args.directory)
@@ -43,7 +44,7 @@ def main():
                 )
             ok = summary["structurally_valid"]
         else:
-            summary = run_frozen(directory)
+            summary = run_frozen(directory, resume_sha256=args.resume_sha256)
             ok = not summary["stop_reason"]
         print(json.dumps(summary, ensure_ascii=False, indent=2))
         return 0 if ok else 1
