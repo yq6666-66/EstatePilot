@@ -189,6 +189,53 @@ def test_probe_is_single_use_and_pins_validated_ip(wire):
     assert data["max_tokens"] == 1024 and data["stream"] is False and data["model"] == PROBE.model
 
 
+def test_flash_uses_json_only_for_business_tasks(wire):
+    flash = replace(PROBE, model="deepseek-flash")
+    uri = "https://api.deepseek.com"
+    compatible.prepare(uri, KEY, flash)()
+    payload = json.loads(wire.sent.split(b"\r\n\r\n", 1)[1])
+    assert payload["thinking"] == {"type": "disabled"} and "response_format" not in payload
+    wire.sent.clear()
+    compatible.prepare(uri, KEY, replace(flash, task="requirements", source="仅虚构数据"))()
+    body = json.loads(wire.sent.split(b"\r\n\r\n", 1)[1])
+    assert body["response_format"] == {"type": "json_object"} and body["max_tokens"] == 1024
+    assert body["temperature"] == 0
+    assert "thinking" not in json.loads(compatible._payload("gateway.example.com", flash))
+
+
+def test_flash_synthetic_dns_is_scoped_and_public_only(wire, monkeypatch):
+    wire.ips = ["198.18.0.164"]
+    calls = []
+    answers = [{"type": 1, "data": "1.1.1.1"}]
+
+    def get(url, **kw):
+        calls.append(url)
+        assert url == "https://dns.google/resolve?name=api.deepseek.com&type=A"
+        assert kw["headers"] == {"Accept": "application/dns-json"}
+        assert not kw["follow_redirects"] and not kw["trust_env"]
+        return httpx.Response(200, json={"Status": 0, "Answer": answers}, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "get", get)
+    monkeypatch.delenv("EP_DEEPSEEK_PUBLIC_DNS", raising=False)
+    with pytest.raises(ValueError):
+        compatible.prepare("https://api.deepseek.com", KEY, PROBE)
+    monkeypatch.setenv("EP_DEEPSEEK_PUBLIC_DNS", "1")
+    for uri in (URL, "https://api.deepseek.com:8443", "https://api.deepseek.com.example.org"):
+        with pytest.raises(ValueError):
+            compatible.prepare(uri, KEY, PROBE)
+    assert not calls
+    compatible.prepare("https://api.deepseek.com", KEY, PROBE)()
+    assert len(calls) == 1 and wire.opened == [("1.1.1.1", 443)] and wire.tls == ["api.deepseek.com"]
+    answers.append({"type": 1, "data": "127.0.0.1"})
+    with pytest.raises(ValueError):
+        compatible.prepare("https://api.deepseek.com", KEY, PROBE)
+    assert len(calls) == 2
+    wire.ips.append("10.0.0.1")
+    with pytest.raises(ValueError):
+        compatible.prepare("https://api.deepseek.com", KEY, PROBE)
+    assert len(calls) == 2
+
+
 def test_official_cap_and_public_ipv6(wire):
     wire.ips = ["2606:4700:4700::1111"]
     compatible.prepare("https://api.openai.com/v1/chat/completions", KEY, PROBE)()

@@ -6,6 +6,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.domain import validate_profile
+from app.domain.profile import BudgetException
 
 from .privacy import guard_text
 
@@ -85,6 +86,23 @@ def _supported(field: str, value, quote: str) -> bool:
     return isinstance(value, str) and bool(value) and value in quote
 
 
+def _budget_gaps(source: str, profile: dict) -> list[str]:
+    """Flag possible omissions for review. Never create a value or a quote."""
+    amount = r"[0-9零一二三四五六七八九十百千万两]+"
+    gaps = []
+    if (
+        profile["max_rent"]
+        and not profile["target"]
+        and re.search(rf"(?:月租|租金|预算)[约为是\s]*{amount}\s*元?\s*左右", source)
+    ):
+        gaps.append("target")
+    if not profile["exception"] and re.search(
+        rf"步行[^。！？\n]{{0,40}}{amount}\s*分钟[^。！？\n]{{0,24}}{amount}\s*(?:元|块)", source
+    ):
+        gaps.append("exception")
+    return gaps
+
+
 def review_candidate(raw: str, source: str, current: dict) -> dict:
     try:
         candidate = Candidate.model_validate_json(raw)
@@ -94,19 +112,22 @@ def review_candidate(raw: str, source: str, current: dict) -> dict:
     guard_text(candidate.model_dump_json())
     if set(candidate.changes) != set(candidate.evidence):
         raise ValueError("候选项与引用未一一对应。")
-    validated = validate_profile({**current, **candidate.changes})
+    proposed = {**current, **candidate.changes}
+    # Check the exception's schema even when its missing base rent prevents adoption.
+    if proposed.get("max_rent") is None and candidate.changes.get("exception") is not None:
+        try:
+            BudgetException.model_validate(proposed.pop("exception"))
+        except ValidationError:
+            raise ValueError("候选格式无效。") from None
+    validated = validate_profile(proposed)
     changes, evidence, uncertain = {}, {}, []
-    for key, value in candidate.changes.items():
+    for key in candidate.changes:
+        value = validated[key]
         quote = candidate.evidence[key]
-        if (
-            value is None
-            or not quote.strip()
-            or quote not in source
-            or not _supported(key, validated[key], quote)
-        ):
+        if value is None or not quote.strip() or quote not in source or not _supported(key, value, quote):
             uncertain.append(key)
             continue
-        changes[key] = validated[key]
+        changes[key] = value
         evidence[key] = quote
     if "rooms_required" in changes and (
         "rooms" not in changes or not _supported("rooms", changes["rooms"], evidence["rooms_required"])
@@ -114,8 +135,14 @@ def review_candidate(raw: str, source: str, current: dict) -> dict:
         uncertain.append("rooms_required")
         del changes["rooms_required"]
         del evidence["rooms_required"]
+    if "exception" in changes and "max_rent" in uncertain:
+        uncertain.append("exception")
+        del changes["exception"]
+        del evidence["exception"]
+    profile = validate_profile({**current, **changes})
+    uncertain.extend(key for key in _budget_gaps(source, profile) if key not in uncertain)
     return {
-        "profile": validate_profile({**current, **changes}),
+        "profile": profile,
         "evidence": evidence,
         "unverified": uncertain,
         "questions": candidate.questions,

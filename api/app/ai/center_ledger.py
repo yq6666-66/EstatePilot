@@ -34,7 +34,7 @@ VENDORS = {
 INPUT_LIMIT = 8192
 OUTPUT_LIMIT = 1024
 DEADLINE = 25
-PROMPT_VERSION = "case-review-1"
+PROMPT_VERSION = "case-review-5"
 
 
 class Catalog(RegistryBase):

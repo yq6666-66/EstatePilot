@@ -9,6 +9,7 @@ import pytest
 
 from app.ai.evidence import review_candidate
 from app.ai.provider import ApprovedBatch, ProviderConfig
+from app.ai.replay import EXAMPLES, replay
 
 TURN = "我只看两居，月租三千左右。"
 GOOD = {
@@ -153,6 +154,87 @@ def test_candidate_rejects_fictional_and_unsupported_quotes():
     assert set(result["unverified"]) == {"max_rent", "cat", "destination"}
     assert not result["evidence"]
     assert result["profile"]["max_rent"] is None and result["profile"]["cat"] is None
+
+
+@pytest.mark.parametrize("case", ["first", "update", "full"])
+def test_replay_evidence_preserves_room_requirements_in_candidate_review(case):
+    source = EXAMPLES[case][1]
+    draft = replay(source, {})
+    evidence = draft["evidence"]
+    if case == "first":
+        assert "rooms_required" not in evidence
+    else:
+        assert evidence["rooms_required"] == evidence["rooms"] == "只看两居"
+    changes = {key: draft["profile"][key] for key in evidence}
+    raw = json.dumps({"changes": changes, "evidence": evidence, "questions": draft["questions"]})
+    result = review_candidate(raw, source, {})
+    assert result["profile"] == draft["profile"]
+    assert result["evidence"] == evidence and not result["unverified"]
+
+
+@pytest.mark.parametrize("quote", [None, "最多3200元", "最多 3200 元。步行到云港中心"])
+def test_exception_without_verified_base_rent_does_not_discard_other_fields(quote):
+    source = EXAMPLES["full"][1]
+    draft = replay(source, {})
+    evidence = {key: draft["evidence"][key] for key in ("target", "exception")}
+    if quote is not None:
+        evidence["max_rent"] = quote
+    changes = {key: draft["profile"][key] for key in evidence}
+    raw = json.dumps({"changes": changes, "evidence": evidence, "questions": []})
+    result = review_candidate(raw, source, {})
+    assert result["profile"]["target"] == 3000
+    assert result["profile"]["max_rent"] is None and result["profile"]["exception"] is None
+    assert result["evidence"] == {"target": "预算三千左右"}
+    assert set(result["unverified"]) == set(changes) - {"target"}
+
+
+@pytest.mark.parametrize(
+    ("source", "unverified"),
+    [
+        ("预算两千左右。最多 2600 元。步行至园区十分钟以内，三千元也行。", ["target", "exception"]),
+        ("最多 2600 元。若步行到公园不超过 8 分钟，可到 2800 元。", ["exception"]),
+        ("最多 2600 元。步行到地铁约十分钟。押金 1000 元。", []),
+    ],
+)
+def test_omitted_budget_terms_trigger_review_without_fabricated_amounts(source, unverified):
+    raw = json.dumps(
+        {"changes": {"max_rent": 2600}, "evidence": {"max_rent": "最多 2600 元"}, "questions": []}
+    )
+    result = review_candidate(raw, source, {})
+    assert result["unverified"] == unverified
+    assert result["profile"]["exception"] is None and result["profile"]["target"] is None
+    assert result["evidence"] == {"max_rent": "最多 2600 元"}
+
+
+def test_missing_base_rent_does_not_bypass_strict_exception_schema():
+    source = EXAMPLES["update"][1]
+    draft = replay(source, {})
+    candidate = {
+        "changes": {"exception": draft["profile"]["exception"] | {"minutes": "15"}},
+        "evidence": {"exception": draft["evidence"]["exception"]},
+        "questions": [],
+    }
+    with pytest.raises(ValueError):
+        review_candidate(json.dumps(candidate), source, {})
+
+
+def test_exception_can_use_confirmed_rent_but_not_an_unverified_replacement():
+    source = EXAMPLES["update"][1]
+    draft = replay(source, {})
+    current = {"max_rent": 3100}
+    exception = draft["profile"]["exception"]
+    candidate = {
+        "changes": {"exception": exception},
+        "evidence": {"exception": draft["evidence"]["exception"]},
+        "questions": [],
+    }
+    accepted = review_candidate(json.dumps(candidate), source, current)
+    assert accepted["profile"]["exception"] == exception
+    candidate["changes"]["max_rent"] = 3200
+    candidate["evidence"]["max_rent"] = "最多3200元"
+    result = review_candidate(json.dumps(candidate), source, current)
+    assert result["profile"]["max_rent"] == 3100 and result["profile"]["exception"] is None
+    assert set(result["unverified"]) == {"exception", "max_rent"}
 
 
 def test_candidate_escaped_sensitive_text_cannot_bypass_guard():

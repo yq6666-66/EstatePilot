@@ -26,6 +26,7 @@ services:
     environment:
       EP_PUBLIC: "0"
       EP_INSTANCE: saas
+      EP_DEEPSEEK_PUBLIC_DNS: ${EP_DEEPSEEK_PUBLIC_DNS:-1}
       EP_MODEL_MASTER_KEY: ${EP_MODEL_MASTER_KEY:-}
       EP_PLATFORM_PASSWORD: ${EP_PLATFORM_PASSWORD:?Set a unique platform administrator password}
       DATABASE_URL: postgresql+psycopg://estatepilot:${EP_DB_PASSWORD}@db:5432/estatepilot_saas

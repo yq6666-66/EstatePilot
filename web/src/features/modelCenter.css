@@ -264,6 +264,8 @@
 .mc-output p,
 .mc-output blockquote {
   margin: 12px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .mc-output blockquote {
   background: var(--warm);
@@ -273,8 +275,53 @@
 .mc-output td {
   white-space: normal;
   overflow-wrap: anywhere;
+  padding: 9px 10px;
+}
+.mc-output td:first-child {
+  width: 6em;
+  color: var(--muted);
+}
+.mc-output td:nth-child(2) {
+  width: 34%;
+  color: var(--pine);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.mc-output .mc-scroll {
+  margin-bottom: 16px;
 }
 @media (max-width: 760px) {
+  .mc-output {
+    max-height: 60dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .mc-output :is(table, tbody) {
+    display: block;
+  }
+  .mc-output thead {
+    display: none;
+  }
+  .mc-output tr {
+    display: grid;
+    grid-template-columns: 5em minmax(0, 1fr);
+    gap: 4px 8px;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+  }
+  .mc-output .mc-scroll tr > td {
+    width: auto;
+    padding: 0;
+    border-bottom: 0;
+  }
+  .mc-output td:last-child {
+    grid-column: 1 / -1;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .mc-output td:last-child::before {
+    content: '原话　';
+  }
   .mc-catalog :is(table, tbody) {
     display: block;
   }

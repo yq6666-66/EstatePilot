@@ -50,6 +50,7 @@ def replay(text: str, profile: dict) -> dict:
         )
         evidence.update(
             rooms="只看两居",
+            rooms_required="只看两居",
             cat="猫跟我一起住",
             max_rent="最多 3200 元",
             exception="步行到云港中心如果不超过 15 分钟，3500 元也可以",

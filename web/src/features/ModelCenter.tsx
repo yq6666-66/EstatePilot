@@ -2,7 +2,8 @@ import { useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Alert, App, Button, Checkbox, Form, Input, InputNumber, Modal, Select, Tabs, Tag } from 'antd'
 import { Link2, Plus, RefreshCw } from 'lucide-react'
-import { api, stamp } from '../shared/api'
+import { api, stamp, type Profile } from '../shared/api'
+import { describe, labels } from './profile'
 import { Empty, Field, Panel } from '../portal/common'
 import './modelCenter.css'
 
@@ -811,53 +812,68 @@ type Candidate = {
   suggestion?: string
   evidence: Record<string, string> | string[]
   questions?: string[]
-  profile?: Record<string, unknown>
+  profile?: Profile
   unverified?: string[]
 }
-const fieldNames: Record<string, string> = {
-  target: '目标租金',
-  max_rent: '租金上限',
-  rooms: '居室数',
-  rooms_required: '必须满足户型',
-  cat: '携猫',
-  cat_count: '猫数量',
-  metro: '地铁附近',
-  commute: '通勤分钟',
-  destination: '目的地',
-  transport: '通勤方式',
-  exception: '预算例外',
-  area: '区域',
-  move_in: '入住时间',
-  viewing: '看房时间',
-}
-function Result({ candidate: c }: { candidate: Candidate }) {
+const fieldNames: Record<string, string> = { ...labels, rooms_required: '硬性户型' }
+const fieldOrder = [
+  'target',
+  'max_rent',
+  'exception',
+  'rooms',
+  'rooms_required',
+  'cat_count',
+  'cat',
+  'metro',
+  'destination',
+  'transport',
+  'commute',
+  'area',
+  'move_in',
+  'viewing',
+] as const satisfies readonly (keyof Profile)[]
+function Result({ candidate: c, receipt }: { candidate: Candidate; receipt?: Run }) {
+  const evidence = Array.isArray(c.evidence) ? {} : c.evidence
   return (
     <div className="mc-output">
+      {receipt && (
+        <p className="sub">
+          {receipt.model.split('/').slice(1).join('/')}
+          {receipt.elapsed_ms != null && '　·　' + (receipt.elapsed_ms / 1000).toFixed(2) + ' 秒'}
+          {receipt.charged != null && '　·　按价卡估算 ' + currency(receipt.charged)}
+        </p>
+      )}
       {c.suggestion && <p>{c.suggestion}</p>}
       {Array.isArray(c.evidence) ? (
         c.evidence.map((q, i) => <blockquote key={i}>{q}</blockquote>)
       ) : (
         <Rows labels={['字段', '候选值', '原话依据']}>
-          {Object.entries(c.evidence).map(([k, q]) => (
-            <tr key={k}>
-              <td>{fieldNames[k] || k}</td>
-              <td>
-                {typeof c.profile?.[k] === 'boolean'
-                  ? c.profile[k]
-                    ? '是'
-                    : '否'
-                  : typeof c.profile?.[k] === 'object'
-                    ? JSON.stringify(c.profile[k])
-                    : String(c.profile?.[k])}
-              </td>
-              <td>{q}</td>
-            </tr>
-          ))}
+          {fieldOrder
+            .filter((k) => evidence[k])
+            .map((k) => (
+              <tr key={k}>
+                <td>{fieldNames[k]}</td>
+                <td>
+                  {k === 'rooms_required'
+                    ? c.profile?.rooms_required
+                      ? '是'
+                      : '否'
+                    : c.profile && describe(c.profile, k)}
+                </td>
+                <td>{evidence[k]}</td>
+              </tr>
+            ))}
         </Rows>
       )}
       {!!c.unverified?.length && (
-        <p>未能核实　{c.unverified.map((k) => fieldNames[k] || k).join('、')}</p>
+        <Alert
+          type="warning"
+          showIcon
+          message={'请对照原话再核实　' + c.unverified.map((k) => fieldNames[k] || k).join('、')}
+          description="草稿可能漏掉了条件，或引用不足以支持这些字段。请先核对，再向客户确认。"
+        />
       )}
+      {!!c.questions?.length && <strong>建议追问</strong>}
       {c.questions?.map((q, i) => (
         <p key={i}>{q}</p>
       ))}
@@ -916,8 +932,8 @@ export default function ModelCenter({ platform, admin, tenant, principal }: Prop
         if (r.candidate)
           modal.info({
             title: '待核对草稿',
-            content: <Result candidate={r.candidate} />,
-            width: 650,
+            content: <Result candidate={r.candidate} receipt={r.receipt} />,
+            width: 740,
             okText: '关闭',
           })
         else
@@ -1098,24 +1114,33 @@ function Cases({ data: d, save, busy }: Section) {
   ]
   const active = all.find((x) => x.id === id) ?? all[0]
   const selected = d.catalog.find((m) => m.key === d.policy.routes[active.task])
+  // A manager sees workspace-wide usage, which cannot be deducted from a personal limit.
+  const remaining = grant && !d.admin ? Math.max(0, grant.attempts - d.budget.attempts) : null
   const message = !grant?.valid
     ? '真实调用仅限有效特邀用户。'
-    : !grant.tasks.includes(active.task)
-      ? '该任务不在特邀范围内。'
-      : !selected
-        ? '尚未分配模型。'
-        : !selected.enabled
-          ? '当前模型已停用。'
-          : !selected.connected
-            ? '尚未接入真实模型。'
-            : ''
+    : remaining === 0
+      ? '本账号已用完特邀次数，请联系平台管理员。'
+      : !grant.tasks.includes(active.task)
+        ? '该任务不在特邀范围内。'
+        : !selected
+          ? '尚未分配模型。'
+          : !selected.enabled
+            ? '当前模型已停用。'
+            : !selected.connected
+              ? '尚未接入真实模型。'
+              : ''
   return (
     <>
       <Panel
         title="案例体验"
         note={
           grant?.valid
-            ? '特邀有效至 ' + stamp(grant.expires) + '，累计上限 ' + grant.attempts + ' 次。'
+            ? '特邀有效至 ' +
+              stamp(grant.expires) +
+              '，累计上限 ' +
+              grant.attempts +
+              ' 次' +
+              (remaining == null ? '。' : '，还可申请 ' + remaining + ' 次。')
             : '可浏览预置虚构案例，在业务工作台使用固定回放或手工录入。'
         }
       >
