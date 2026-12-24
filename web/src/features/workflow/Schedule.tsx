@@ -256,9 +256,14 @@ function AgentSchedule(props: WorkflowProps & { person: Customer }) {
   )
   const [editing, setEditing] = useState<Task>()
   const [moving, setMoving] = useState<Appointment>()
-  const [title, setTitle] = useState(
-    workspace.examples && person.id === 'C-024' ? '确认周末看房时间' : '',
-  )
+  const [title, setTitle] = useState(() => {
+    const prefix = `verify:${person.id}:`
+    if (props.initialAction?.startsWith(prefix)) {
+      const note = props.initialAction.slice(prefix.length)
+      return note.length > 120 ? note.slice(0, 119) + '…' : note
+    }
+    return workspace.examples && person.id === 'C-024' ? '确认周末看房时间' : ''
+  })
   const [due, setDue] = useState(local(plus(now, 10)))
   const [requested, setRequested] = useState('')
   const [promised, setPromised] = useState('')

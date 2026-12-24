@@ -9,6 +9,24 @@ uv run --project api python -m pytest api/tests/test_domain_matching.py api/test
 
 已准备好虚拟环境时，可直接用 `api\.venv\Scripts\python.exe evaluation\check.py`。校验失败会返回非零退出码。运行时不请求模型，结果只统计本次检查。
 
+## 复算 2026 年 12 月 24 日的公开题实测
+
+打开[实测报告](../07-质量与风险/Skydive走查与公开题实测.md)查看样本、费用及失败原因。下列命令只汇总已发布的[逐题结果](development/run-20261224.jsonl)，不会发起模型调用。
+
+```powershell
+$rows = Get-Content evaluation/development/run-20261224.jsonl -Encoding utf8 | ForEach-Object { ConvertFrom-Json $_ }
+$rows | Group-Object scope,outcome | Select-Object Name,Count
+$rows | Group-Object status | Select-Object Name,Count
+($rows | Where-Object gate_blocked).Count
+($rows | ForEach-Object { [decimal]$_.cny } | Measure-Object -Sum).Sum
+foreach ($field in 'model_ms','http_ms') {
+  $ms = $rows.$field | Sort-Object
+  [pscustomobject]@{ field=$field; median=($ms[49]+$ms[50])/2; p95=$ms[94]; maximum=$ms[99] }
+}
+```
+
+若拥有本机受控回执，可运行 `uv run --project api --offline --frozen python evaluation/grade_focus.py .local/sky-d100/results.jsonl --details` 重新核对每道题的候选和引文。输入逐行包含 `id`、`status`、`candidate`，只读已通过业务核验的候选或空结果。公开文件不含候选正文，支持计数与费用复算。更新证据规则后，需回到基线提交对应的规则再验证当时的拦截原因。
+
 ## 这次检查覆盖了什么
 
 | 检查对象 | 可复现的结果 | 证据边界 |

@@ -403,8 +403,15 @@ export default function Matches({
               </p>
             ))}
             <p className="hint">{Object.values(result.data?.versions || {}).join(' / ')}</p>
-            {c && detail.group === 'verify' && (
-              <Button onClick={() => go('P06', c.id, 'reminder')}>创建核实提醒</Button>
+            {c && !trial && detail.group === 'verify' && (
+              <Button
+                onClick={() => {
+                  const title = `核实${detail.name}（${detail.id}）· ${reason(detail)}`
+                  go('P06', c.id, `verify:${c.id}:${title}`)
+                }}
+              >
+                创建核实提醒
+              </Button>
             )}
           </>
         )}
