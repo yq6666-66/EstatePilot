@@ -1,0 +1,498 @@
+/* Layout extends the same print-inspired palette used on the broker's desk. */
+.login.ep-enter .loginForm {
+  padding-block: clamp(24px, 5vh, 60px);
+}
+.ep-enter .loginForm > div {
+  width: min(100%, 488px);
+}
+.ep-enter .loginTop {
+  margin-bottom: clamp(24px, 5vh, 54px);
+  align-items: center;
+  font-size: 14px;
+}
+.ep-enter .loginTop b {
+  letter-spacing: 0.05em;
+}
+.ep-enter .loginForm .sub {
+  margin: 12px 0 clamp(22px, 3.6vh, 42px);
+  line-height: 1.8;
+}
+.ep-enter .loginForm label {
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+.ep-enter .loginForm form > .ant-input,
+.ep-enter .loginForm form > .ant-input-affix-wrapper {
+  height: 50px;
+  padding-inline: 15px;
+  margin-bottom: clamp(16px, 2.6vh, 26px);
+  font-size: 16px;
+  border-color: #b9c6bf;
+}
+.ep-enter .loginForm form > :is(.ant-input-affix-wrapper-focused, .ant-input:focus) {
+  border-color: var(--green);
+}
+.ep-enter .ant-input-prefix {
+  color: var(--muted);
+  margin-right: 12px;
+}
+.ep-enter .loginForm .ant-btn-block {
+  margin: 12px 0 14px;
+  height: 52px;
+  gap: 14px;
+}
+.ep-enter-switch .ant-btn-default {
+  background: transparent;
+  border-color: var(--line);
+  height: 38px;
+}
+.ep-enter .loginForm .ep-disclaimer {
+  margin: clamp(24px, 4vh, 44px) 0 0;
+  padding-top: 17px;
+  font-size: 13px;
+  border-top: 1px solid var(--line);
+}
+.ep-cloud .side .identity {
+  min-width: 0;
+}
+.ep-cloud .side .identity > *,
+.ep-space-name b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+.ep-space-name b {
+  max-width: min(13vw, 11em);
+}
+.ep-cloud .side nav {
+  padding-top: 20px;
+  scrollbar-width: thin;
+  scrollbar-color: #598479 transparent;
+}
+.ep-cloud .side nav > div + div {
+  margin-top: 18px;
+}
+.ep-cloud .side nav button {
+  min-height: 40px;
+  margin-bottom: 2px;
+}
+.ep-cloud .side .brand,
+.ep-cloud .side .person {
+  padding-block: 18px;
+}
+.ep-stack {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.ep-stack .tabBar {
+  gap: 28px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.ep-stack .tabBar button {
+  margin-bottom: -1px;
+  padding: 0 0 14px;
+}
+.ep-block {
+  --ep-inset: clamp(18px, 2vw, 28px);
+  overflow-wrap: anywhere;
+}
+.ep-block .panelTop {
+  padding: 19px var(--ep-inset);
+}
+.ep-block .panelTop .sub {
+  margin-top: 5px;
+}
+.ep-block .panelTop h2 {
+  font-size: 21px;
+}
+.ep-form,
+.ep-item,
+.ep-quiet,
+.ep-log,
+.ep-demo-roles,
+.ep-block > .pad {
+  border-top: 1px solid var(--line);
+  padding: 17px var(--ep-inset);
+}
+.ep-item,
+.ep-log {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(140px, auto);
+  align-items: center;
+  width: 100%;
+  gap: 22px;
+  text-align: left;
+  justify-items: start;
+}
+.ep-item > *,
+.ep-log > *,
+.ep-leading > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.ep-item > :last-child,
+.ep-log > :last-child {
+  justify-self: end;
+}
+.ep-item .ant-btn {
+  height: 37px;
+  font-size: 14px;
+}
+.ep-item small,
+.ep-choice small {
+  display: block;
+  margin-top: 4px;
+}
+.ep-item > span > svg {
+  vertical-align: -3px;
+}
+.ep-leading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.ep-leading > svg {
+  color: var(--green);
+}
+.ep-client {
+  grid-template-columns: 1fr 1.2fr 1fr 18px;
+}
+.ep-client:hover,
+.ep-client:focus-visible {
+  background: #f3f7f3;
+}
+.ep-client:focus-visible {
+  outline-offset: -3px;
+}
+.ep-client > svg {
+  color: var(--muted);
+}
+.ep-demo-roles {
+  background: #f4f5ee;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-block: 22px;
+}
+.ep-demo-roles .sub {
+  margin-top: 4px;
+}
+.ep-quiet {
+  font-size: 14px;
+  color: var(--muted);
+  padding-block: 22px;
+}
+.ep-log {
+  grid-template-columns: 152px minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1.3fr);
+  padding-block: 14px;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.ep-log .meta {
+  font: inherit;
+  text-align: right;
+}
+.ep-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 20px;
+  padding-block: 21px 26px;
+}
+.ep-form > .ant-checkbox-wrapper {
+  min-height: 42px;
+  align-items: center;
+}
+.ep-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  overflow-wrap: anywhere;
+}
+.ep-fields h2 {
+  font-size: 20px;
+}
+.ep-field {
+  flex: 1 1 152px;
+  max-width: 470px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  min-width: 0;
+}
+.ep-field > b {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ep-field :is(.ant-select, .ant-input-number) {
+  width: 100%;
+}
+.ep-field .ant-checkbox-group {
+  gap: 12px 20px;
+}
+.ep-field .ant-checkbox-wrapper {
+  margin: 0;
+}
+.ep-choice {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.ep-choice button {
+  position: relative;
+  padding: 17px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  min-height: 108px;
+}
+.ep-choice button b {
+  padding-right: 23px;
+  display: block;
+}
+.ep-choice button::after {
+  content: '';
+  position: absolute;
+  right: 16px;
+  top: 21px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  border: 1px solid #879990;
+  background: var(--paper);
+}
+.ep-choice button[aria-pressed='true'] {
+  background: #eff6f0;
+  border-color: var(--green);
+}
+.ep-choice button[aria-pressed='true']::after {
+  border: 4px solid var(--pine);
+}
+.ep-facts > div {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: 102px minmax(0, 1fr);
+  gap: 10px;
+}
+.ep-facts dt {
+  color: var(--muted);
+}
+.ep-facts dd {
+  font-weight: 600;
+}
+.ep-stack > .advice h2 {
+  margin: 0 0 10px;
+}
+.ep-stack > .advice p {
+  margin-bottom: 16px;
+}
+@media (min-width: 960px) and (max-height: 820px) {
+  .ep-cloud .side nav > div + div {
+    margin-top: 13px;
+  }
+  .ep-cloud .side nav button {
+    min-height: 36px;
+  }
+  .ep-cloud .side .brand,
+  .ep-cloud .side .person {
+    padding-block: 14px;
+  }
+  .ep-cloud .side .navTitle {
+    padding-bottom: 6px;
+  }
+}
+@media (max-width: 1150px) {
+  .ep-cloud .tools > * {
+    padding-inline: 14px;
+  }
+  .ep-choice {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 959px) {
+  .login.ep-enter aside:before {
+    display: block;
+    background: linear-gradient(90deg, var(--rail) 0 46%, transparent 84%);
+  }
+  .ep-cloud .tools > * {
+    padding-inline: 10px;
+  }
+  .ep-enter .loginForm > div {
+    width: min(100%, 575px);
+  }
+  .ep-cloud .tools .ep-space-name b {
+    max-width: 8em;
+  }
+}
+@media (max-width: 759px) {
+  .login.ep-enter .loginForm {
+    padding: 22px;
+  }
+  .ep-enter .loginTop {
+    margin-bottom: 21px;
+    font-size: 13px;
+  }
+  .ep-enter .loginForm .sub {
+    font-size: 14px;
+    line-height: 1.6;
+    margin-bottom: 19px;
+  }
+  .ep-enter .loginForm .ep-disclaimer {
+    font-size: 13px;
+    margin: 24px 0 0;
+  }
+  .ep-enter .loginForm label {
+    margin-bottom: 6px;
+  }
+  .ep-enter .loginForm .ant-btn-block {
+    margin: 6px 0 14px;
+    height: 48px;
+  }
+  .ep-enter .loginForm form > .ant-input,
+  .ep-enter .loginForm form > .ant-input-affix-wrapper {
+    height: 46px;
+    margin-bottom: 16px;
+  }
+  .ep-cloud .tools > button {
+    padding-inline: 8px;
+    gap: 5px;
+  }
+  .ep-cloud .tools .ep-space-name b {
+    display: none;
+  }
+  .ep-cloud .tools > button[aria-label='运行模式和演示时间'] {
+    white-space: nowrap;
+    font-size: 13px;
+  }
+  .ep-stack {
+    gap: 14px;
+  }
+  .ep-block {
+    --ep-inset: 16px;
+  }
+  .ep-block .panelTop {
+    gap: 10px;
+    padding-block: 16px;
+  }
+  .ep-block .panelTop h2 {
+    font-size: 19px;
+  }
+  .ep-stack .tabBar {
+    flex-wrap: nowrap;
+    gap: 16px;
+    margin: 0;
+    font-size: 14px;
+  }
+  .ep-stack .tabBar button {
+    padding-bottom: 10px;
+  }
+  .ep-form {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ep-form > .ep-field {
+    max-width: none;
+  }
+  .ep-item,
+  .ep-log {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 7px 10px;
+    padding-block: 14px;
+    font-size: 14px;
+  }
+  .ep-item > :first-child {
+    grid-area: 1/1;
+  }
+  .ep-item > :nth-child(2) {
+    grid-area: 2/1;
+    color: var(--muted);
+  }
+  .ep-item > :last-child {
+    grid-area: 1/2/3;
+  }
+  .ep-item > .actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .ep-item > .meta {
+    max-width: 34vw;
+  }
+  .ep-leading {
+    gap: 8px;
+  }
+  .ep-leading .headBadge {
+    width: 32px;
+    height: 32px;
+  }
+  .ep-demo-roles .actions {
+    width: 100%;
+  }
+  .ep-demo-roles .actions > * {
+    flex: 1 1 auto;
+  }
+  .ep-log {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ep-log > :nth-child(2) {
+    justify-self: end;
+  }
+  .ep-log small {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .ep-client > :nth-child(3) {
+    grid-area: 3/1;
+  }
+  .ep-client > svg {
+    grid-area: 1/2/4;
+  }
+  .ep-fields {
+    gap: 16px;
+  }
+  .ep-choice {
+    gap: 9px;
+  }
+  .ep-choice button {
+    padding: 12px;
+  }
+  .ep-choice button::after {
+    right: 10px;
+    top: 17px;
+  }
+}
+@media (max-width: 390px) {
+  .ep-cloud .toolbar .tools > button {
+    padding-inline: 6px;
+  }
+  .ep-cloud .mobile-menu {
+    padding-inline: 3px 6px;
+  }
+  .ep-stack .tabBar {
+    gap: 12px;
+  }
+  .ep-choice {
+    grid-template-columns: 1fr;
+  }
+  .ep-choice button {
+    min-height: auto;
+  }
+  .ep-enter .loginTop {
+    gap: 6px;
+  }
+}

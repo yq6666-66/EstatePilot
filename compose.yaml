@@ -1,0 +1,45 @@
+name: estatepilot-demo
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: estatepilot_demo
+      POSTGRES_USER: estatepilot
+      POSTGRES_PASSWORD: ${EP_DB_PASSWORD:?Set the local demo password using start.ps1}
+    volumes:
+      - store:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U estatepilot -d estatepilot_demo"]
+      interval: 3s
+      timeout: 4s
+      retries: 25
+  api:
+    image: estatepilot-api:0.1.0
+    build: ./api
+    environment:
+      APP_ENV: demo
+      EP_INSTANCE: ${EP_INSTANCE:-demo}
+      AI_MODE: replay
+      DATABASE_URL: postgresql+psycopg://estatepilot:${EP_DB_PASSWORD}@db:5432/estatepilot_demo
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 4s
+      timeout: 6s
+      retries: 25
+  web:
+    image: estatepilot-web:0.1.0
+    build: ./web
+    ports: ["127.0.0.1:${EP_PORT:-8080}:8080"]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD","wget","-q","-O","/dev/null","http://127.0.0.1:8080/api/v1/health"]
+      interval: 4s
+      timeout: 5s
+      retries: 15
+volumes:
+  store:

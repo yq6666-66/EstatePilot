@@ -1,0 +1,222 @@
+.mc-center {
+  min-width: 0;
+  max-width: 1220px;
+  margin: 0 auto;
+}
+.mc-center > header {
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 6px 0 20px;
+}
+.mc-center header .sub {
+  margin-top: 6px;
+}
+.mc-center .ep-block + .ep-block {
+  margin-top: 18px;
+}
+.mc-center .ep-block > :is(.mc-form, .mc-case, .ant-form, .mc-empty-metrics) {
+  margin: 0 var(--ep-inset) 20px;
+}
+.mc-center .ep-block > .mc-form + .mc-form {
+  padding-top: 2px;
+}
+.mc-center .ep-block > .mc-scroll {
+  margin-top: 0;
+}
+.mc-center .mc-scroll tr > :first-child {
+  padding-left: var(--ep-inset);
+}
+.mc-center .mc-scroll tr > :last-child {
+  padding-right: var(--ep-inset);
+}
+.mc-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 14px;
+  padding: 13px 16px;
+  border-left: 3px solid #a98750;
+  background: #f2efe4;
+  margin-bottom: 10px;
+}
+.mc-status .ant-tag {
+  margin: 0;
+  line-height: 24px;
+  background: var(--paper);
+}
+.mc-ref {
+  margin-left: auto;
+  font-family: Consolas, monospace;
+  color: var(--pine);
+}
+.mc-scroll {
+  overflow-x: auto;
+  margin-top: 14px;
+}
+.mc-scroll table {
+  width: 100%;
+  font-size: 14px;
+  text-align: left;
+  border-collapse: collapse;
+}
+.mc-scroll th,
+.mc-scroll td {
+  padding: 13px 12px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.mc-scroll th {
+  background: #f1f3ed;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.mc-scroll tr:hover td {
+  background: var(--warm);
+}
+.mc-scroll .ant-btn-link {
+  padding: 0 6px;
+}
+.mc-scroll td small,
+.mc-quiet {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.mc-form {
+  max-width: 760px;
+  display: grid;
+  gap: 16px;
+  margin-top: 18px;
+}
+.mc-form .ant-select,
+.mc-form .ant-input-number,
+.mc-pair .ant-input-number {
+  width: 100%;
+  min-width: 0;
+}
+.mc-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.mc-route {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.mc-center .ant-form {
+  margin-top: 16px;
+}
+.mc-case {
+  border: 1px solid var(--line);
+  padding: 16px;
+  border-radius: 7px;
+  background: var(--warm);
+  overflow-wrap: anywhere;
+}
+.mc-case small,
+.mc-quota small,
+.mc-empty-metrics small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.mc-case p {
+  margin-top: 8px;
+  white-space: pre-wrap;
+}
+.mc-case .ant-btn {
+  margin: 14px 12px 0 0;
+}
+.mc-case + .mc-case,
+.mc-form + .mc-case {
+  margin-top: 14px;
+}
+.mc-quota {
+  padding: 18px var(--ep-inset);
+  border-top: 1px solid var(--line);
+}
+.mc-quota:first-of-type {
+  background: #f1f5ed;
+}
+.mc-quota h3 {
+  display: inline;
+  margin-right: 14px;
+  font-weight: 550;
+}
+.mc-quota dl,
+.mc-empty-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 14px;
+}
+.mc-empty-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.mc-quota dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.mc-quota dd,
+.mc-empty-metrics b {
+  display: block;
+  color: var(--pine);
+  font-size: clamp(15px, 1.45vw, 20px);
+  font-weight: 600;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.mc-quota dl div:last-child dd {
+  color: #006753;
+}
+.mc-output p,
+.mc-output blockquote {
+  margin: 12px 0;
+}
+.mc-output blockquote {
+  background: var(--warm);
+  padding: 8px 12px;
+  border-left: 2px solid var(--gold);
+}
+.mc-output td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .mc-status {
+    gap: 6px;
+  }
+  .mc-ref {
+    margin-left: 0;
+    width: 100%;
+  }
+  .mc-quota dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mc-form,
+  .mc-pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .mc-route {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+  .mc-center .ant-form-item {
+    margin-bottom: 12px;
+  }
+  .mc-empty-metrics {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .mc-center .ant-tabs-content-holder,
+  .mc-center .ant-tabs-tabpane {
+    min-width: 0;
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "date": "2026-12-23",
+  "version": "0.1.0",
+  "command": ".\\test.ps1",
+  "engine": "Windows / Edge / PostgreSQL 17.12 / local SQLite",
+  "output": [
+    "All checks passed!",
+    "55 passed in 10.41s",
+    "Tests  3 passed (3)",
+    "✓ built in 12.26s",
+    "ok 1 tests\\core.spec.ts:22:1 › 林女士只选三项，预览返回不写档，提交后超上限房源排除 (4.5s)",
+    "ok 2 tests\\core.spec.ts:48:1 › 多轮对话建档，显式采纳例外，核对推荐、待核、硬冲突和试算 (3.6s)",
+    "ok 3 tests\\core.spec.ts:76:1 › 未知文本不伪造回放，转入手工核对 (1.0s)",
+    "ok 4 tests\\workflow.spec.ts:51:1 › 提醒、模拟发件和预约分别审核，失败或取消时没有业务副作用 (7.1s)",
+    "ok 5 tests\\workflow.spec.ts:109:1 › 一场带看分两套记录，申请、接收后核对历史和未完成任务的归属 (6.2s)",
+    "ok 6 tests\\workflow.spec.ts:160:1 › 确认回包丢失时，刷新后只查询原回执，避免重复写入 (2.7s)",
+    "ok 7 tests\\workflow.spec.ts:187:1 › 店经理可按人核对周报，评估员仅可读匿名汇总 (2.1s)",
+    "7 passed (37.7s)"
+  ],
+  "offline": {
+    "mode": "offline-regression",
+    "development_integrity": {
+      "unique_texts": 100,
+      "focus_labels": 100,
+      "by_group": {
+        "完整明确": 20,
+        "信息缺失": 20,
+        "模糊偏好": 20,
+        "多轮更正": 20,
+        "否定或冲突": 20
+      }
+    },
+    "matching": {
+      "inventory_size": 300,
+      "full_sample": {
+        "fit": 2,
+        "verify": 1,
+        "excluded": 297
+      },
+      "decision_examples": [
+        [
+          "B-107",
+          "fit",
+          92.67
+        ],
+        [
+          "A-032",
+          "fit",
+          91.11
+        ],
+        [
+          "C-156",
+          "verify",
+          null
+        ],
+        [
+          "D-084",
+          "excluded",
+          null
+        ]
+      ],
+      "boundary_combinations": 72,
+      "versions": {
+        "rule_version": "rent-v1",
+        "inventory_version": "inventory-20261223-1",
+        "commute_version": "routes-20261223-1"
+      }
+    },
+    "scoring_fixture": "synthetic arithmetic only, passed",
+    "model_calls": 0,
+    "independent_cases_run": 0,
+    "participants": 0
+  },
+  "video": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "h264",
+        "width": 1440,
+        "height": 1018
+      }
+    ],
+    "format": {
+      "duration": "209.200000"
+    }
+  }
+}

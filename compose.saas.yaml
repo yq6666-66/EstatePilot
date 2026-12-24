@@ -1,0 +1,40 @@
+name: estatepilot-saas
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: estatepilot_saas
+      POSTGRES_USER: estatepilot
+      POSTGRES_PASSWORD: ${EP_DB_PASSWORD:?Set the dedicated database password}
+    volumes:
+      - enterprise:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U estatepilot -d estatepilot_saas"]
+      interval: 3s
+      timeout: 4s
+      retries: 30
+  app:
+    image: estatepilot-saas:0.2.0
+    restart: unless-stopped
+    build: .
+    ports:
+      - "127.0.0.1:${EP_PORT:-8090}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      EP_PUBLIC: "0"
+      EP_INSTANCE: saas
+      EP_PLATFORM_PASSWORD: ${EP_PLATFORM_PASSWORD:?Set a unique platform administrator password}
+      DATABASE_URL: postgresql+psycopg://estatepilot:${EP_DB_PASSWORD}@db:5432/estatepilot_saas
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/v1/health')"]
+      interval: 6s
+      timeout: 5s
+      retries: 22
+volumes:
+  enterprise:

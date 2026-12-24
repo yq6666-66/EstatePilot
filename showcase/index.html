@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0d332e" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>EstatePilot · 林女士的租房需求</title>
+    <link rel="icon" href="./assets/logo.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./style.css" />
+    <script defer src="./case.js"></script>
+    <script defer src="./app.js"></script>
+  </head>
+  <body>
+    <aside class="rail">
+      <div class="brand"><img src="./assets/logo.svg" alt="" width="34" height="34" />EstatePilot</div>
+      <nav aria-label="体验步骤">
+        <p>经纪人工作台</p>
+        <button data-step="1" aria-current="step"><span>01</span>需求核对</button>
+        <button data-step="2" disabled><span>02</span>房源对比</button>
+        <button data-step="3" disabled><span>03</span>跟进预约</button>
+      </nav>
+      <div class="rail-art"></div>
+      <div class="person">
+        <span>周</span>
+        <div>周宁<small>松石路店 · 经纪人</small></div>
+      </div>
+    </aside>
+    <main>
+      <header>
+        <div>住宅租赁 <span>/</span> 浏览器本地样例</div>
+        <button id="reset" class="link">
+          <svg
+            width="17"
+            height="17"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.65"
+            aria-hidden="true"
+          >
+            <path d="M3 3v5h5M3 8a7.1 7.1 0 1 1 0 5" /></svg
+          >重新体验
+        </button>
+      </header>
+      <div class="heading">
+        <div>
+          <h1 tabindex="-1">林女士 · <span id="title">需求核对</span> <small>C-024</small></h1>
+          <p id="subtitle"></p>
+        </div>
+        <div class="links">
+          <a
+            href="https://github.com/yq6666-66/EstatePilot/blob/main/demo/EstatePilot-0.2.0.mp4"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true">
+              <circle cx="9" cy="9" r="7.5" stroke="currentColor" fill="none" stroke-width="1.4" />
+              <path d="M7 5.5 13 9 7 12.5Z" fill="currentColor" /></svg
+            >演示视频
+          </a>
+          <a href="https://github.com/yq6666-66/EstatePilot" target="_blank" rel="noopener noreferrer"
+            >GitHub 仓库 ↗</a
+          >
+        </div>
+      </div>
+      <noscript>请启用 JavaScript 体验完整的本地案例。</noscript>
+      <section id="content" aria-label="案例工作区"></section>
+      <footer>
+        本地固定样例使用虚构房源和模拟通勤，无真实 AI
+        调用，不发送消息。刷新页面会清空进度。完整多企业系统请按仓库说明在本地部署。
+      </footer>
+    </main>
+    <dialog id="review" aria-labelledby="review-title">
+      <h2 id="review-title"></h2>
+      <div id="review-content"></div>
+      <div class="buttons">
+        <button id="cancel">返回修改</button><button id="confirm" class="primary">确认</button>
+      </div>
+    </dialog>
+  </body>
+</html>

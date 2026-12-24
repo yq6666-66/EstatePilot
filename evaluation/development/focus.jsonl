@@ -1,0 +1,100 @@
+{"id":"A01","field":"rooms","status":"required","value":3,"quote":"必须是三居"}
+{"id":"A02","field":"max_rent","status":"required","value":3800,"quote":"合计月租不超过 3800 元"}
+{"id":"A03","field":"commute","status":"required","value":25,"quote":"单程骑车必须在二十五分钟以内"}
+{"id":"A04","field":"cat_count","status":"fact","value":2,"quote":"两只猫一起搬"}
+{"id":"A05","field":"move_in","status":"required","value":"2027-03-01","quote":"三月一日开始。那天直接入住"}
+{"id":"A06","field":"metro_m","status":"required","value":300,"quote":"走路最多 300 米"}
+{"id":"A07","field":"area","status":"required","value":"北岸区","quote":"只选北岸区"}
+{"id":"A08","field":"target","status":"preference","value":2800,"quote":"纯租金目标 2800"}
+{"id":"A09","field":"transport","status":"required","value":"地铁","quote":"只坐地铁"}
+{"id":"A10","field":"destination","status":"fact","value":"清溪创新园","quote":"清溪创新园上班"}
+{"id":"A11","field":"viewing","status":"fact","value":"2026-12-26T14:00:00+08:00","quote":"这周六下午两点我可以看栖桐苑"}
+{"id":"A12","field":"exception","status":"conditional","value":{"destination":"海星园区","transport":"步行","minutes":10,"max_rent":3300},"quote":"步行至海星园区十分钟以内，最高 3300"}
+{"id":"A13","field":"cat","status":"required","value":true,"quote":"猫一起住"}
+{"id":"A14","field":"rooms","status":"required","value":1,"quote":"只看一居"}
+{"id":"A15","field":"max_rent","status":"required","value":2600,"quote":"按月折算后不能高于 2600"}
+{"id":"A16","field":"commute","status":"required","value":60,"quote":"单程坐班车到机场不许超过一小时"}
+{"id":"A17","field":"move_in","status":"required","value":"2026-12-29","quote":"下周二到期，我要在那天入住"}
+{"id":"A18","field":"viewing","status":"fact","value":"2026-12-24T18:30:00+08:00","quote":"这周四晚上六点半去看云杉里"}
+{"id":"A19","field":"max_rent","status":"required","value":2900,"quote":"平时最高 2900"}
+{"id":"A20","field":"transport","status":"fact","value":"驾车","quote":"平时开车往返"}
+{"id":"B01","field":"target","status":"missing","value":null,"quote":""}
+{"id":"B02","field":"cat","status":"pending","value":null,"quote":"有的时候放在家人那边"}
+{"id":"B03","field":"destination","status":"missing","value":null,"quote":""}
+{"id":"B04","field":"max_rent","status":"pending","value":null,"quote":"租金现在说不好"}
+{"id":"B05","field":"viewing","status":"pending","value":null,"quote":"等出差行程出来才能确定看房"}
+{"id":"B06","field":"move_in","status":"pending","value":null,"quote":"校历还没下来"}
+{"id":"B07","field":"target","status":"missing","value":null,"quote":""}
+{"id":"B08","field":"area","status":"missing","value":null,"quote":""}
+{"id":"B09","field":"metro_m","status":"missing","value":null,"quote":""}
+{"id":"B10","field":"transport","status":"pending","value":null,"quote":"公交还是地铁我还没想好"}
+{"id":"B11","field":"max_rent","status":"missing","value":null,"quote":""}
+{"id":"B12","field":"cat","status":"pending","value":null,"quote":"养没养猫我还要问她"}
+{"id":"B13","field":"rooms","status":"missing","value":null,"quote":""}
+{"id":"B14","field":"move_in","status":"missing","value":null,"quote":""}
+{"id":"B15","field":"max_rent","status":"missing","value":null,"quote":""}
+{"id":"B16","field":"viewing","status":"missing","value":null,"quote":""}
+{"id":"B17","field":"destination","status":"missing","value":null,"quote":""}
+{"id":"B18","field":"commute","status":"missing","value":null,"quote":""}
+{"id":"B19","field":"cat","status":"missing","value":null,"quote":""}
+{"id":"B20","field":"destination","status":"pending","value":null,"quote":"具体调去哪个园区还在讨论"}
+{"id":"C01","field":"target","status":"preference","value":4200,"quote":"月租大概 4200 上下"}
+{"id":"C02","field":"rooms","status":"preference","value":2,"quote":"两居比较理想"}
+{"id":"C03","field":"metro","status":"preference","value":true,"quote":"有地铁就更好了"}
+{"id":"C04","field":"commute","status":"preference","value":30,"quote":"最好坐公交到科技馆半小时能到"}
+{"id":"C05","field":"area","status":"preference","value":"西浦区","quote":"更喜欢西浦区"}
+{"id":"C06","field":"move_in","status":"pending","value":null,"quote":"实际入住安排再跟房东商量"}
+{"id":"C07","field":"viewing","status":"pending","value":null,"quote":"具体哪天再说"}
+{"id":"C08","field":"metro","status":"preference","value":true,"quote":"地铁站步行五六百米最好"}
+{"id":"C09","field":"transport","status":"preference","value":"地铁","quote":"一般坐地铁"}
+{"id":"C10","field":"target","status":"preference","value":2500,"quote":"月租往 2500 靠一靠"}
+{"id":"C11","field":"cat","status":"pending","value":null,"quote":"有可能下半年把猫接过来"}
+{"id":"C12","field":"commute","status":"preference","value":20,"quote":"走路 20 分钟左右就好"}
+{"id":"C13","field":"area","status":"preference","value":["松石区","东林区"],"quote":"优先考虑松石区或东林区"}
+{"id":"C14","field":"rooms","status":"preference","value":3,"quote":"能住三居最好"}
+{"id":"C15","field":"viewing","status":"pending","value":null,"quote":"排班还可能调"}
+{"id":"C16","field":"max_rent","status":"missing","value":null,"quote":""}
+{"id":"C17","field":"metro","status":"preference","value":true,"quote":"优先靠近地铁站"}
+{"id":"C18","field":"max_rent","status":"missing","value":null,"quote":""}
+{"id":"C19","field":"exception","status":"pending","value":null,"quote":"离公司近的话 3700 也能聊"}
+{"id":"C20","field":"commute","status":"preference","value":20,"quote":"路程尽量二十分钟"}
+{"id":"D01","field":"rooms","status":"required","value":2,"quote":"只看两居"}
+{"id":"D02","field":"max_rent","status":"required","value":3000,"quote":"房租本身最多 3000"}
+{"id":"D03","field":"area","status":"required","value":"北岸区","quote":"只考虑北岸区"}
+{"id":"D04","field":"cat","status":"negated","value":false,"quote":"不带猫"}
+{"id":"D05","field":"move_in","status":"pending","value":null,"quote":"具体搬入日期待定"}
+{"id":"D06","field":"viewing","status":"pending","value":null,"quote":"改约时间我再通知"}
+{"id":"D07","field":"transport","status":"fact","value":"地铁","quote":"通勤改坐地铁"}
+{"id":"D08","field":"destination","status":"pending","value":null,"quote":"以后办公地点还没定"}
+{"id":"D09","field":"target","status":"preference","value":2850,"quote":"目标改为 2850"}
+{"id":"D10","field":"commute","status":"unlimited","value":null,"quote":"通勤时长不限"}
+{"id":"D11","field":"cat_count","status":"fact","value":1,"quote":"一只猫入住"}
+{"id":"D12","field":"metro","status":"unlimited","value":null,"quote":"不要求靠近地铁"}
+{"id":"D13","field":"move_in","status":"required","value":"2027-01-08","quote":"一月八号入住"}
+{"id":"D14","field":"area","status":"unlimited","value":null,"quote":"哪个区不限"}
+{"id":"D15","field":"max_rent","status":"required","value":4600,"quote":"月租可以到 4600，再多就不行"}
+{"id":"D16","field":"commute","status":"required","value":35,"quote":"单程必须控制在 35 分钟内"}
+{"id":"D17","field":"viewing","status":"fact","value":"2026-12-27T09:00:00+08:00","quote":"周日上午九点看这套"}
+{"id":"D18","field":"rooms","status":"unlimited","value":null,"quote":"不限制卧室数量"}
+{"id":"D19","field":"destination","status":"fact","value":"南城客运站","quote":"改去南城客运站上班"}
+{"id":"D20","field":"exception","status":"negated","value":null,"quote":"加钱条件取消了"}
+{"id":"E01","field":"rooms","status":"missing","value":null,"quote":""}
+{"id":"E02","field":"metro","status":"unlimited","value":null,"quote":"不需要地铁"}
+{"id":"E03","field":"metro","status":"negated","value":false,"quote":"不想住紧挨地铁站"}
+{"id":"E04","field":"cat","status":"negated","value":false,"quote":"没有打算养猫"}
+{"id":"E05","field":"max_rent","status":"required","value":2900,"quote":"月租不要超过 2900"}
+{"id":"E06","field":"area","status":"negated","value":"云港区","quote":"云港区的都别给我推"}
+{"id":"E07","field":"rooms","status":"conflict","value":null,"quote":"我只接受一居，伴侣只接受两居"}
+{"id":"E08","field":"move_in","status":"conflict","value":null,"quote":"时间还没统一"}
+{"id":"E09","field":"max_rent","status":"conflict","value":null,"quote":"还得找人事核对"}
+{"id":"E10","field":"viewing","status":"negated","value":false,"quote":"周末别给我预约看房"}
+{"id":"E11","field":"transport","status":"unlimited","value":null,"quote":"通勤方式我都可以"}
+{"id":"E12","field":"destination","status":"missing","value":null,"quote":""}
+{"id":"E13","field":"rooms","status":"unlimited","value":null,"quote":"能接受两居也能接受一居，没有偏好"}
+{"id":"E14","field":"move_in","status":"unlimited","value":null,"quote":"搬家不限定日期"}
+{"id":"E15","field":"transport","status":"negated","value":"公交","quote":"不考虑公交"}
+{"id":"E16","field":"max_rent","status":"required","value":3600,"quote":"预算最高 3600"}
+{"id":"E17","field":"metro","status":"unlimited","value":null,"quote":"不排斥离地铁远"}
+{"id":"E18","field":"cat","status":"negated","value":false,"quote":"不带任何宠物"}
+{"id":"E19","field":"commute","status":"unlimited","value":null,"quote":"不对通勤时间设限"}
+{"id":"E20","field":"target","status":"conflict","value":null,"quote":"我先确认是谁租"}
