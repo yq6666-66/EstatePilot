@@ -27,7 +27,7 @@ def main():
         EP_PUBLIC="0",
         EP_PLATFORM_USERNAME="operator",
         EP_PLATFORM_PASSWORD=secrets.token_hex(24),
-        EP_TRIAL_LIMIT="6",
+        EP_TRIAL_LIMIT="1" if os.getenv("EP_PORTAL_FULL") == "1" else "6",
         EP_WEB_DIR=str(ROOT / "web" / "dist"),
         DATABASE_URL=url,
     )

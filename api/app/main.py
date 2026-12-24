@@ -120,8 +120,12 @@ def create_app():
     for module in (core, actions, readmodels, portal, sharing, center):
         app.include_router(module.router, prefix="/api/v1")
     if os.getenv("EP_WEB_DIR"):
+        import mimetypes
+
         from fastapi.staticfiles import StaticFiles
 
+        # Windows file associations can map .js to text/plain. ES modules need a JS MIME type.
+        mimetypes.add_type("text/javascript", ".js")
         app.mount("/", StaticFiles(directory=os.environ["EP_WEB_DIR"], html=True), name="web")
     return app
 

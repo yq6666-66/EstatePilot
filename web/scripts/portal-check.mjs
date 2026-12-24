@@ -53,6 +53,12 @@ function button(page, name) {
 async function click(page, name) {
   await button(page, name).click()
 }
+async function togglePermission(page, name, checked) {
+  const input = page.getByRole('checkbox', { name, exact: true })
+  await expect(input).toBeChecked({ checked: !checked })
+  await input.press('Space')
+  await expect(input).toBeChecked({ checked })
+}
 async function nav(page, name) {
   current = page
   if (await button(page, '菜单').isVisible()) await click(page, '菜单')
@@ -137,7 +143,7 @@ async function authorizedRead(a, ops) {
   await select(a, '客户档案', '周舟')
   await a.getByLabel('工单编号').fill(ticket)
   await a.getByLabel('平台人员用户名').fill(operator)
-  await a.getByRole('checkbox', { name: '预算' }).check()
+  await togglePermission(a, '预算', true)
   await click(a, '复核授权')
   await confirm(a)
   const row = a.locator('.ep-item').filter({ hasText: ticket })
@@ -172,10 +178,10 @@ async function delegate(a, m) {
   await click(a, '新增授权')
   await select(a, '客户档案', '周舟')
   await select(a, '授权成员', '夏天')
-  await a.getByRole('checkbox', { name: '修改档案' }).check()
+  await togglePermission(a, '修改档案', true)
   await expect(button(a, '复核授权')).toBeDisabled()
-  await a.getByRole('checkbox', { name: '修改档案' }).uncheck()
-  await a.getByRole('checkbox', { name: '发送模拟消息' }).check()
+  await togglePermission(a, '修改档案', false)
+  await togglePermission(a, '发送模拟消息', true)
   await click(a, '复核授权')
   await confirm(a)
   const row = a.locator('.ep-item').filter({ hasText: '夏天' })
