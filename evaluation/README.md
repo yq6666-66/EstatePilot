@@ -45,4 +45,17 @@ uv run --project api python -m pytest api/tests/test_domain_matching.py api/test
 
 演示接口提供手工录入与样例回放。受限的需求候选适配器在 [provider.py](../api/app/ai/provider.py)，仅支持独立评估进程。该进程需同时满足 `APP_ENV=evaluation`、`AI_MODE=live` 及已审核的 `ProviderConfig.approved=True`，并提供经核定的合成题、HTTPS 服务、模型与预算。检查脚本和演示站点都不会构造该批次。
 
-单个串行批次的额度和调用记录仅驻留内存，进程重启后无法延续，实际费用未上报时保留未知。尚未接入跨进程额度控制、正式评估归档或真人输入。运行真实批次前还需依照[合规与安全方案](../06-合规与安全/README.md)完成服务核验、费用授权及留存安排。
+0.2.0 的实际批次必须使用[共享费用账本](../09-技术文档/多模型管理中心.md)。仅离线模拟传输可以使用进程内记账。供应商端点仍未配置，未开展正式模型评估或真人输入。运行真实批次前还需依照[合规与安全方案](../06-合规与安全/README.md)完成服务核验、费用授权及留存安排。
+
+## 复算真人配对结果
+
+将已经同意、核分和脱敏的记录放在受控目录。运行 `uv run --project api --frozen python evaluation/pairs.py .private/pairs.jsonl`。每行是一轮，必须恰有以下八个字段。
+
+| 字段 | 填法 |
+| --- | --- |
+| `batch`、`code` | 统一批次和匿名人员代号。同一人同一方式限一轮，不填写联系方式 |
+| `arm`、`mode` | `manual/manual` 为手工。辅助组 `assisted` 下，真实调用填 `live`，真实尝试后转手工填 `fallback`，被拦截填 `blocked` 并排除。样例回放不能填报 |
+| `state`、`ms` | `saved`、`failed`、`pending` 或 `excluded`，实际全程耗时用正整数毫秒表示 |
+| `errors`、`critical` | 成功定稿后填写 11 个核心字段中的错误数和严重错误布尔值。其他状态两项均为 `null` |
+
+只用同一人两轮均有定稿的配对计算平均节时率。节时率等于手工总用时减辅助总用时，再除以手工总用时。少于 5 对或仍有待核轮次时不出达标结论。参与人身份、授权、任务等价性和是否真实调用由试验负责人另外核对。
