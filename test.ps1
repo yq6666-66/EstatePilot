@@ -7,6 +7,7 @@ $oldSaas = $env:EP_TEST_SAAS_URL
 $oldSharing = $env:EP_TEST_SHARING_URL
 $oldCenter = $env:EP_TEST_CENTER_URL
 $oldPortal = $env:EP_TEST_PORTAL_URL
+$oldConnections = $env:EP_TEST_CONNECTIONS_URL
 $oldBase = $env:EP_BASE_URL
 $oldPass = $env:POSTGRES_PASSWORD
 $container = $null
@@ -18,6 +19,7 @@ Push-Location -LiteralPath $PSScriptRoot
 try {
     $env:EP_BASE_URL = $null
     $env:EP_TEST_POSTGRES_URL = $null
+    $env:EP_TEST_CONNECTIONS_URL = $null
     $env:EP_TEST_SAAS_URL = $env:EP_TEST_SHARING_URL = $env:EP_TEST_CENTER_URL = $null
     $stage = '后端依赖与静态检查'
     uv sync --project api --frozen
@@ -38,7 +40,7 @@ try {
         }
         Assert-StagePassed
         $env:EP_TEST_POSTGRES_URL = "postgresql+psycopg://postgres:$($env:POSTGRES_PASSWORD)@127.0.0.1:$port/estatepilot_test"
-        foreach ($suite in @('saas','sharing','center','portal')) {
+        foreach ($suite in @('saas','sharing','center','connections','portal')) {
             $testDb = "ep_${suite}_test"
             docker exec $container createdb -U postgres $testDb
             Assert-StagePassed
@@ -76,6 +78,7 @@ try {
     $env:EP_TEST_SHARING_URL = $oldSharing
     $env:EP_TEST_CENTER_URL = $oldCenter
     $env:EP_TEST_PORTAL_URL = $oldPortal
+    $env:EP_TEST_CONNECTIONS_URL = $oldConnections
     $env:EP_BASE_URL = $oldBase
     $env:POSTGRES_PASSWORD = $oldPass
     Pop-Location

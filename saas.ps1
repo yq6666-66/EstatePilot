@@ -4,7 +4,7 @@ param([ValidateSet('start','stop','status','backup','restore-test')][string]$Act
       [ValidateRange(1024,65535)][int]$Port=8090,[switch]$Offline)
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
-$saved=@($env:EP_DB_PASSWORD,$env:EP_PLATFORM_PASSWORD,$env:EP_PORT)
+$saved=@($env:EP_DB_PASSWORD,$env:EP_PLATFORM_PASSWORD,$env:EP_PORT,$env:EP_MODEL_MASTER_KEY)
 function Invoke-EstateCompose {
     docker compose -f compose.saas.yaml @args
     if ($LASTEXITCODE) { throw "企业环境命令失败，退出码 $LASTEXITCODE" }
@@ -20,6 +20,14 @@ try {
         "EP_DB_PASSWORD=$pass`nEP_PLATFORM_PASSWORD=$admin" | Set-Content -LiteralPath $file -Encoding ascii -NoNewline
     }
     $config=ConvertFrom-StringData (Get-Content -LiteralPath $file -Raw)
+    $vault=Join-Path $folder 'model-master.key'
+    if ($Action -eq 'start' -and !(Test-Path -LiteralPath $vault)) {
+        $secret=[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+        $secret | Out-File -LiteralPath $vault -Encoding ascii -NoNewline -NoClobber
+    }
+    if (Test-Path -LiteralPath $vault) {
+        $env:EP_MODEL_MASTER_KEY=(Get-Content -LiteralPath $vault -Raw).Trim()
+    }
     $env:EP_DB_PASSWORD=$config.EP_DB_PASSWORD
     $env:EP_PLATFORM_PASSWORD=$config.EP_PLATFORM_PASSWORD
     $env:EP_PORT="$Port"
@@ -50,6 +58,6 @@ try {
         }
     }
 } finally {
-    $env:EP_DB_PASSWORD,$env:EP_PLATFORM_PASSWORD,$env:EP_PORT=$saved
+    $env:EP_DB_PASSWORD,$env:EP_PLATFORM_PASSWORD,$env:EP_PORT,$env:EP_MODEL_MASTER_KEY=$saved
     Pop-Location
 }

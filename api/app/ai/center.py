@@ -1,4 +1,4 @@
-"""SaaS-only model center. No adapter or credentials are installed in the pilot."""
+"""SaaS model center. Only verified connections may process approved fictional cases."""
 
 import re
 from datetime import timedelta
@@ -13,6 +13,7 @@ from sqlalchemy import case, delete, func, select
 from app.common import RetryKey, check_scope, iso, now, require, token_hash, uid, utc
 from app.saas import CenterDB, Identity, Membership, PortalSession, Workspace
 
+from . import connections
 from .center_ledger import (
     DEADLINE,
     POOLS,
@@ -26,6 +27,7 @@ from .center_ledger import (
     Catalog,
     Fiction,
     Invitation,
+    ModelConnection,
     Policy,
     RequestSpec,
     amount,
@@ -40,13 +42,13 @@ from .privacy import guard_text
 from .replay import EXAMPLES
 
 router = APIRouter(prefix="/models", tags=["模型中心"])
-# This is intentionally empty. Only a server deployment can install a reviewed adapter.
-# A catalog entry, an invitation, an API key or a client request cannot do that.
+router.include_router(connections.router)
+# Test-only in-process adapters. Ordinary deployments use model-scoped connections.
 ADAPTERS: dict[str, Adapter] = {}
 
 Money = Annotated[Decimal, Field(ge=0, le=3, decimal_places=4)]
 Rate = Annotated[Decimal, Field(gt=0, le=1000, decimal_places=3)]
-Identifier = Annotated[str, Field(min_length=1, max_length=120)]
+Identifier = Annotated[str, Field(min_length=1, max_length=144)]
 Label = Annotated[str, Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")]
 Task = Literal["requirements", "advisor", "viewing", "follow_up", "handover"]
 BASE_CASES = {
@@ -78,8 +80,8 @@ class Input(BaseModel):
 
 
 class ModelSpec(Input):
-    vendor: Literal["bailian", "deepseek", "openai"]
-    model: Label
+    vendor: Literal["bailian", "deepseek", "openai", "compatible"]
+    model: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,119}$")
     version: Label
     enabled: bool
     input_price: Rate
@@ -205,14 +207,19 @@ def safe_text(source):
     )
 
 
-def model_view(row):
+def model_view(row, connection, platform):
     return {
         "key": row.key,
         "vendor": row.vendor,
         "model": row.model,
         "version": row.version,
         "enabled": row.enabled,
-        "connected": row.vendor in ADAPTERS,
+        "connected": row.vendor in ADAPTERS or connections.usable(connection),
+        **(
+            {"has_key": connection is not None, "connection_url": connection.base_url if connection else None}
+            if platform
+            else {}
+        ),
         "input_price": row.input_rate / 1000,
         "output_price": row.output_rate / 1000,
         "revised": iso(row.revised),
@@ -280,7 +287,11 @@ def overview(db: CenterDB):
     platform, admin = info["platform"], info["admin"]
     tenant, principal = info["tenant"], info["principal"]
     policy = db.get(Policy, tenant) if tenant else None
-    catalog = select(Catalog).order_by(Catalog.key)
+    catalog = (
+        select(Catalog, ModelConnection)
+        .outerjoin(ModelConnection, ModelConnection.model_key == Catalog.key)
+        .order_by(Catalog.key)
+    )
     cases = select(Fiction).order_by(Fiction.submitted.desc())
     invites = select(Invitation).order_by(Invitation.expires.desc())
     history = select(Audit).order_by(Audit.at.desc())
@@ -325,7 +336,8 @@ def overview(db: CenterDB):
         "vendors": VENDORS,
         "tasks": TASKS,
         "spaces": spaces,
-        "catalog": [model_view(row) for row in db.scalars(catalog)],
+        "catalog": [model_view(row, connection, platform) for row, connection in db.execute(catalog)],
+        **({"credential_storage": connections.storage_ready()} if platform else {}),
         "policy": policy_view(policy),
         "invites": [invite_view(row) for row in db.scalars(invites.limit(100))],
         "presets": [{"id": key, **entry, "revision": 1} for key, entry in BASE_CASES.items()],
@@ -356,6 +368,7 @@ def overview(db: CenterDB):
 def configure(body: ModelSpec, db: CenterDB):
     check_scope(db.info["platform"])
     guard_text(body.model + " " + body.version)
+    require(".." not in body.model and "//" not in body.model, "模型标识格式无效")
     serialize(db)
     key = f"{body.vendor}/{body.model}"
     row = db.get(Catalog, key)
@@ -366,7 +379,7 @@ def configure(body: ModelSpec, db: CenterDB):
     row.input_rate, row.output_rate = int(body.input_price * 1000), int(body.output_price * 1000)
     audit(db, "", "启用模型" if row.enabled else "停用模型", f"{key} · {row.version}")
     db.flush()
-    return model_view(row)
+    return model_view(row, db.get(ModelConnection, key), True)
 
 
 @router.post("/allocation")
@@ -519,16 +532,7 @@ def validate_candidate(task, raw, source):
     return candidate.model_dump()
 
 
-@router.post("/run")
-def run(body: Run, db: CenterDB, key: RetryKey):
-    """Execute one approved fictional case. The adapter cannot write any business data."""
-    session = db.get(PortalSession, db.info["session_id"])
-    check_scope(session)
-    context = session.context
-    serialize(db)
-    session_guard(db, context)
-    grant, source, policy, model = request_policy(db, body)
-    fingerprint = token_hash(key)
+def prior_run(db, grant, body, fingerprint):
     previous = db.scalar(
         select(Attempt).where(
             Attempt.workspace == grant.workspace,
@@ -543,8 +547,37 @@ def run(body: Run, db: CenterDB, key: RetryKey):
             409,
         )
         return {"receipt": receipt(previous), "candidate": None}
+    return None
+
+
+@router.post("/run")
+def run(body: Run, db: CenterDB, key: RetryKey):
+    """Execute one approved fictional case. The adapter cannot write any business data."""
+    session = db.get(PortalSession, db.info["session_id"])
+    check_scope(session)
+    context = session.context
+    serialize(db)
+    session_guard(db, context)
+    grant, source, policy, model = request_policy(db, body)
+    fingerprint = token_hash(key)
+    if previous := prior_run(db, grant, body, fingerprint):
+        return previous
+    spec = RequestSpec(model.model, model.version, body.task, source)
     adapter = ADAPTERS.get(model.vendor)
-    require(adapter is not None, "未接入真实模型，请使用固定回放或手工录入", 409)
+    if adapter is None:
+        connection = db.get(ModelConnection, model.key)
+        require(connection, "未接入真实模型，请使用固定回放或手工录入", 409)
+        url, secret = connection.base_url, connections.recover(connection)
+        expected = grant.generation, model.key, model.revised, source
+        db.commit()
+        send = connections.prepare(url, secret, spec)
+        # DNS checks can take time. Revalidate the entire grant before reserving or dispatching.
+        serialize(db)
+        session_guard(db, context)
+        grant, source, policy, model = request_policy(db, body)
+        check_scope(expected == (grant.generation, model.key, model.revised, source))
+        if previous := prior_run(db, grant, body, fingerprint):
+            return previous
     attempt = Attempt(
         workspace=grant.workspace,
         username=grant.username,
@@ -562,13 +595,12 @@ def run(body: Run, db: CenterDB, key: RetryKey):
     reserve(
         db, pool="trial", entry=attempt, limit=min(policy.ceiling, policy.budget), max_attempts=grant.attempts
     )
-    spec = RequestSpec(model.model, model.version, body.task, source)
     generation, attempt_id = grant.generation, attempt.id
     db.commit()
     started = monotonic()
     candidate = reply = None
     try:
-        reply = adapter(spec)
+        reply = adapter(spec) if adapter is not None else send()
         if monotonic() - started > DEADLINE:
             raise TimeoutError()
         candidate = validate_candidate(body.task, reply.content, source)

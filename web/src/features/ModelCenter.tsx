@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Alert, App, Button, Checkbox, Form, Input, InputNumber, Modal, Select, Tabs, Tag } from 'antd'
-import { Plus, RefreshCw } from 'lucide-react'
+import { Link2, Plus, RefreshCw } from 'lucide-react'
 import { api, stamp } from '../shared/api'
 import { Empty, Field, Panel } from '../portal/common'
 import './modelCenter.css'
@@ -14,6 +14,8 @@ type Model = {
   version: string
   enabled: boolean
   connected: boolean
+  has_key?: boolean
+  connection_url?: string | null
   input_price: number
   output_price: number
 }
@@ -43,6 +45,7 @@ type Run = {
 }
 type Data = {
   platform: boolean
+  credential_storage?: boolean
   admin: boolean
   tenant: string
   vendors: Record<string, string>
@@ -84,6 +87,8 @@ const names: Record<string, string> = {
   failed: '服务异常',
   reserved: '待结算',
   unknown_usage: '用量待核',
+  probe: '连接测试',
+  verified: '测试通过',
 }
 const options = (values: Record<string, string>) =>
   Object.entries(values).map(([value, label]) => ({ value, label }))
@@ -95,7 +100,13 @@ const cap = { min: 0, max: 3, precision: 4, step: 0.1 }
 const modelChoice = (catalog: Model[]) =>
   catalog.map((m) => ({
     value: m.key,
-    label: m.vendor + ' / ' + m.model + ' · ' + m.version + (m.enabled ? '' : '（停用）'),
+    label:
+      m.vendor +
+      ' / ' +
+      m.model +
+      ' · ' +
+      m.version +
+      (!m.enabled ? '（停用）' : m.connected ? '' : '（未连接）'),
     disabled: !m.enabled,
   }))
 function Rows({ labels, children }: { labels: string[]; children: ReactNode }) {
@@ -115,8 +126,194 @@ function Rows({ labels, children }: { labels: string[]; children: ReactNode }) {
   )
 }
 
+function endpointHost(value: string) {
+  if (!/^https:\/\//i.test(value) || /[\\\s?#@%=]/.test(value)) return ''
+  try {
+    return new URL(value).host
+  } catch {
+    return ''
+  }
+}
+
+function ConnectionDialog({
+  model: m,
+  data: d,
+  save,
+  busy,
+  close,
+}: Section & { model: Model; close: () => void }) {
+  const { modal } = App.useApp()
+  const [address, setAddress] = useState(m.connection_url || '')
+  const [accepted, agree] = useState(false)
+  const [error, warn] = useState('')
+  const secret = useRef<HTMLInputElement>(null)
+  const pending = useRef(false)
+  const url = address.trim()
+  const host = endpointHost(url)
+  const canReuse = m.has_key && m.connected && url === m.connection_url
+  const ceiling =
+    (8192 * Math.round(m.input_price * 1000) + 1024 * Math.round(m.output_price * 1000)) / 1e9
+  const available = Number(d.pools.integration?.available ?? 0)
+  const ready = d.credential_storage && ceiling <= available
+  function disconnect() {
+    if (secret.current) secret.current.value = ''
+    agree(false)
+    modal.confirm({
+      title: '断开 ' + m.model + ' 的连接？',
+      content:
+        '将删除此模型保存的地址和密钥。所有使用它的空间将停止真实调用，模型登记、历史费用与回执仍会保留。',
+      okText: '确认断开',
+      okButtonProps: { danger: true },
+      cancelText: '返回',
+      onOk: async () => {
+        if (await save('disconnect', { model_key: m.key, confirmed: true }, '已断开连接并删除密钥'))
+          close()
+      },
+    })
+  }
+  async function submit() {
+    if (busy || pending.current || !accepted || !ready || !secret.current) return
+    if (!host) return warn('请填写完整的 HTTPS 地址，去掉账号、查询参数和片段。')
+    const token = secret.current.value
+    if (!token && !canReuse) return warn('请为该服务地址输入 API Key。')
+    if (token && !/^[!-~]{8,4096}$/.test(token))
+      return warn('API Key 应由 8 至 4096 个英文字母、数字或半角符号组成，不能包含空格。')
+    // Keep the secret outside React state, saved form data and the query cache.
+    secret.current.value = ''
+    pending.current = true
+    agree(false)
+    warn('')
+    try {
+      if (
+        await save('connection', {
+          model_key: m.key,
+          base_url: url,
+          api_key: token || null,
+          confirmed: true,
+        })
+      ) {
+        close()
+      } else {
+        warn('请核对连接状态与账单。密钥输入已清空，再次测试会发起新请求。')
+      }
+    } finally {
+      pending.current = false
+    }
+  }
+  return (
+    <Modal
+      open
+      className="mc-connect"
+      width={560}
+      title={m.has_key ? '管理连接' : '配置连接'}
+      closable={!busy}
+      keyboard={!busy}
+      maskClosable={false}
+      onCancel={close}
+      footer={
+        <div className="mc-connect-buttons">
+          {m.has_key && (
+            <Button danger type="link" disabled={busy} onClick={disconnect}>
+              断开连接
+            </Button>
+          )}
+          <Button disabled={busy} onClick={close}>
+            关闭
+          </Button>
+          <Button type="primary" disabled={!accepted || !ready} loading={busy} onClick={submit}>
+            测试并保存
+          </Button>
+        </div>
+      }
+    >
+      <div className="mc-connect-body">
+        <div className="mc-connect-model">
+          <b>
+            {d.vendors[m.vendor]} · {m.model}
+          </b>
+          <small>
+            版本 {m.version}
+            {!m.enabled ? ' · 已停用，测试成功后仍需启用' : ''}
+          </small>
+        </div>
+        <div>
+          <label htmlFor="mc-url">服务地址 URL</label>
+          <Input
+            id="mc-url"
+            type="url"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="https://api.example.com/v1"
+            maxLength={512}
+            value={address}
+            disabled={!d.credential_storage || busy}
+            onChange={(e) => {
+              const clear = !!(address && secret.current?.value)
+              if (clear && secret.current) secret.current.value = ''
+              setAddress(e.target.value)
+              agree(false)
+              warn(clear ? '地址已变更，请重新输入对应密钥。' : '')
+            }}
+            aria-describedby="mc-url-help"
+          />
+          <small id="mc-url-help">
+            填写 OpenAI 兼容服务的公网 HTTPS 地址，保留版本路径，或使用以 /chat/completions
+            结尾的完整地址。请勿附加密钥或查询参数。
+          </small>
+        </div>
+        <div>
+          <label htmlFor="mc-secret">API Key</label>
+          <input
+            id="mc-secret"
+            ref={secret}
+            type="password"
+            autoComplete="new-password"
+            spellCheck={false}
+            maxLength={4096}
+            disabled={!d.credential_storage || busy}
+            placeholder={canReuse ? '留空复测原密钥，输入新密钥可更换' : '输入服务商提供的密钥'}
+            aria-describedby="mc-secret-help"
+            onChange={() => {
+              agree(false)
+              warn('')
+            }}
+          />
+          <small id="mc-secret-help">
+            {m.has_key && !canReuse ? '当前地址需重新输入密钥。' : ''}
+            测试成功后由服务端加密保存，已存密钥无法查看。
+          </small>
+        </div>
+        <div className="mc-connect-cost">
+          <div>
+            本次最高预留 <b>{currency(String(ceiling))}</b>
+          </div>
+          <div>
+            联调可用 <b>{currency(String(available))}</b>
+          </div>
+          <small>
+            按 8,192 输入和 1,024 输出 Token
+            预留。仅发送一次固定测试消息，按实际用量结算。费用未知时暂不释放额度。
+          </small>
+        </div>
+        {!d.credential_storage ? (
+          <Alert type="warning" showIcon message="服务端尚未就绪，暂不能保存或测试密钥。" />
+        ) : ceiling > available ? (
+          <Alert type="warning" showIcon message="联调余额不足，请先核对价卡和待核费用。" />
+        ) : (
+          <Checkbox checked={accepted} disabled={busy} onChange={(e) => agree(e.target.checked)}>
+            我已核对价卡与服务地址，同意向 <b>{host || '此服务'}</b> 发送密钥并进行一次计费测试。
+          </Checkbox>
+        )}
+        {error && <Alert type="warning" showIcon message={error} />}
+      </div>
+    </Modal>
+  )
+}
+
 function Catalog({ data: d, save, busy }: Section) {
   const [edit, setEdit] = useState<Model | null | undefined>(undefined)
+  const [connecting, setConnection] = useState('')
+  const connection = d.catalog.find((m) => m.key === connecting)
   const [form] = Form.useForm()
   const { modal } = App.useApp()
   function toggle(m: Model) {
@@ -141,38 +338,62 @@ function Catalog({ data: d, save, busy }: Section) {
   return (
     <Panel
       title="模型目录"
-      note="价格按每百万 Token 的人民币单价登记。密钥只在服务端配置。"
+      note="先登记模型与人民币单价，再填写服务地址和 API Key 测试连接。"
       actions={
-        <Button icon={<Plus size={16} />} onClick={() => setEdit(null)} type="primary">
+        <Button icon={<Plus size={16} />} disabled={busy} onClick={() => setEdit(null)} type="primary">
           登记模型
         </Button>
       }
     >
-      {d.catalog.length ? (
-        <Rows labels={['服务商', '模型 / 版本', '输入单价', '输出单价', '状态', '操作']}>
-          {d.catalog.map((m) => (
-            <tr key={m.key}>
-              <td>{d.vendors[m.vendor]}</td>
-              <td>
-                <b>{m.model}</b>
-                <small>{m.version}</small>
-              </td>
-              <td>{m.input_price}</td>
-              <td>{m.output_price}</td>
-              <td>{!m.enabled ? '已停用' : m.connected ? '已接入' : '已配置 · 未接入'}</td>
-              <td>
-                <Button type="link" onClick={() => setEdit(m)}>
-                  编辑
-                </Button>
-                <Button type="link" danger={m.enabled} disabled={busy} onClick={() => toggle(m)}>
-                  {m.enabled ? '停用' : '启用'}
-                </Button>
-              </td>
-            </tr>
-          ))}
-        </Rows>
-      ) : (
-        <Empty>尚未登记模型。可选服务商包括{Object.values(d.vendors).join('、')}。</Empty>
+      <div className="mc-catalog">
+        {d.catalog.length ? (
+          <Rows labels={['服务商', '模型 / 版本', '输入单价', '输出单价', '状态', '操作']}>
+            {d.catalog.map((m) => (
+              <tr key={m.key}>
+                <td>{d.vendors[m.vendor]}</td>
+                <td>
+                  <b>{m.model}</b>
+                  <small>{m.version}</small>
+                </td>
+                <td data-label="输入">{m.input_price}</td>
+                <td data-label="输出">{m.output_price}</td>
+                <td>
+                  <Tag color={m.connected && m.enabled ? 'green' : undefined}>
+                    {!m.enabled ? '已停用' : m.connected ? '已接入' : m.has_key ? '需重连' : '未连接'}
+                  </Tag>
+                </td>
+                <td>
+                  <Button
+                    type="link"
+                    icon={<Link2 size={15} />}
+                    disabled={busy}
+                    onClick={() => setConnection(m.key)}
+                  >
+                    {m.has_key ? '管理连接' : '配置连接'}
+                  </Button>
+                  <Button type="link" disabled={busy} onClick={() => setEdit(m)}>
+                    编辑
+                  </Button>
+                  <Button type="link" danger={m.enabled} disabled={busy} onClick={() => toggle(m)}>
+                    {m.enabled ? '停用' : '启用'}
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </Rows>
+        ) : (
+          <Empty>尚未登记模型。可选服务商包括{Object.values(d.vendors).join('、')}。</Empty>
+        )}
+      </div>
+      {connection && (
+        <ConnectionDialog
+          key={connection.key}
+          model={connection}
+          data={d}
+          busy={busy}
+          save={save}
+          close={() => setConnection('')}
+        />
       )}
       <Modal
         title={edit ? '编辑模型配置' : '登记模型'}
@@ -188,16 +409,34 @@ function Catalog({ data: d, save, busy }: Section) {
           layout="vertical"
           form={form}
           preserve={false}
-          initialValues={edit ?? { vendor: 'bailian' }}
+          initialValues={edit ?? { vendor: 'compatible' }}
           onFinish={async (v) => {
-            if (await save('catalog', { ...v, enabled: edit?.enabled ?? true })) setEdit(undefined)
+            const key = v.vendor + '/' + v.model.trim()
+            if (!edit && d.catalog.some((entry) => entry.key === key)) {
+              form.setFields([{ name: 'model', errors: ['该模型已登记，请在目录中编辑或配置连接。'] }])
+              return
+            }
+            if (await save('catalog', { ...v, enabled: edit?.enabled ?? true })) {
+              setEdit(undefined)
+              if (!edit && d.credential_storage) setConnection(key)
+            }
           }}
         >
           <Form.Item label="服务商" name="vendor" rules={required}>
             <Select disabled={!!edit} options={options(d.vendors)} />
           </Form.Item>
-          <Form.Item label="模型标识" name="model" rules={required}>
-            <Input disabled={!!edit} placeholder="输入服务商提供的模型 ID" maxLength={64} />
+          <Form.Item
+            label="模型标识"
+            name="model"
+            rules={[
+              ...required,
+              {
+                pattern: /^(?!.*(?:\.\.|\/\/))[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,119}$/,
+                message: '请使用服务商提供的模型 ID，例如 org/model:version',
+              },
+            ]}
+          >
+            <Input disabled={!!edit} placeholder="例如 org/model:version" maxLength={120} />
           </Form.Item>
           <Form.Item label="版本" name="version" rules={required}>
             <Input placeholder="使用字母、数字、点、下划线或连字符" maxLength={64} />
@@ -214,7 +453,15 @@ function Catalog({ data: d, save, busy }: Section) {
               </Form.Item>
             ))}
           </div>
-          <Alert showIcon type="info" message="仅登记人民币价卡，请核对版本和单价。保存不会发起调用。" />
+          <Alert
+            showIcon
+            type="info"
+            message={
+              !edit && d.credential_storage
+                ? '保存后可继续配置连接。登记本身不会发起调用。'
+                : '仅登记人民币价卡，请核对版本和单价。保存不会发起调用。'
+            }
+          />
         </Form>
       </Modal>
     </Panel>
@@ -266,7 +513,7 @@ function Grants({ data: d, save, busy }: Section) {
   const [form] = Form.useForm()
   return (
     <>
-      <Panel title="空间授权" note="所有空间共享 3 元特邀体验额度。分配空间上限不会重置已用额度。">
+      <Panel title="空间授权" note="本账本内的空间共享 3 元特邀体验额度。分配空间上限不会重置已用额度。">
         {!selected ? (
           <Empty>尚无可授权的空间。</Empty>
         ) : (
@@ -403,7 +650,7 @@ function Ledger({ data: d, save, busy }: Section) {
       <Panel title="费用与额度" note="人民币计费。待核请求保留最高预估金额，账单确认后释放差额。">
         <Amounts
           b={d.budget}
-          title={d.platform ? '首轮总预算' : d.admin ? '企业特邀额度' : '当前账号用量'}
+          title={d.platform ? '本账本首轮预算' : d.admin ? '企业特邀额度' : '当前账号用量'}
         />
         {Object.entries(d.pools).map(([k, v]) => (
           <Amounts key={k} title={names[k]} b={v} />
@@ -429,7 +676,7 @@ function Ledger({ data: d, save, busy }: Section) {
                   {stamp(r.started)}
                   <small>{r.id}</small>
                 </td>
-                <td>{d.tasks[r.task] || r.task}</td>
+                <td>{d.tasks[r.task] || names[r.task] || r.task}</td>
                 <td>
                   {r.model}
                   <small>{r.version}</small>
@@ -653,8 +900,19 @@ export default function ModelCenter({ platform, admin, tenant, principal }: Prop
     if (busy) return false
     saving(true)
     try {
-      const r = await api<{ candidate?: Candidate; receipt?: Run }>('/models/' + path, 'POST', values)
-      if (path === 'run') {
+      const r = await api<{
+        candidate?: Candidate
+        receipt?: Run
+        connected?: boolean
+        message?: string
+      }>('/models/' + path, 'POST', values)
+      if (path === 'connection') {
+        if (!r.connected) {
+          void message.error(r.message || '测试未通过，请检查地址、密钥及模型名称。', 7)
+          return false
+        }
+        void message.success(r.message || '已验证并保存连接。')
+      } else if (path === 'run') {
         if (r.candidate)
           modal.info({
             title: '待核对草稿',
@@ -714,7 +972,7 @@ export default function ModelCenter({ platform, admin, tenant, principal }: Prop
           <h1>{title}</h1>
           <p className="sub">
             {platform
-              ? '计费按所有企业与所有环境累计。'
+              ? '本账本汇总各企业与用途的费用。独立部署间不共享余额。'
               : admin
                 ? '在平台授权范围内为各项业务分配模型。'
                 : '仅使用核准的虚构案例。固定回放与真实调用分开记录。'}
@@ -724,13 +982,15 @@ export default function ModelCenter({ platform, admin, tenant, principal }: Prop
       </header>
       <div className="mc-status">
         <Tag color={enabled ? 'green' : 'default'}>
-          {enabled ? enabled + ' 个已接入' : '真实模型未接入'}
+          {enabled ? enabled + ' 个可用模型' : '暂无可用真实模型'}
         </Tag>
         <span>
           {enabled
             ? '提交前请核对服务商与案例版本。'
             : d.platform
-              ? '可配置模型与分配额度，平台不会发起外部调用。'
+              ? d.credential_storage
+                ? '在模型目录中配置并测试连接，再分配空间额度和特邀资格。'
+                : '服务端暂不能保存密钥，仍可登记模型和价卡。'
               : '可使用固定回放和手工录入，不会发起外部调用。'}
         </span>
         <span className="mc-ref">

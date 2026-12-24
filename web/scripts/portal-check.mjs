@@ -233,6 +233,42 @@ async function guestFlow() {
   await p.close()
   console.log('游客回放、移动端布局、店经理与经纪人切换、模型入口、退出通过')
 }
+async function modelConnectionFlow(ops) {
+  await nav(ops, '模型中心')
+  await click(ops, '登记模型')
+  const dialog = ops.locator('.ant-modal:visible')
+  await dialog.locator('#model').fill('demo/qa:chat')
+  await dialog.locator('#version').fill('v1')
+  await dialog.locator('#input_price').fill('1')
+  await dialog.locator('#output_price').fill('2')
+  await click(ops, '保存配置')
+  const modal = ops.locator('.mc-connect:visible')
+  await expect(modal).toBeVisible()
+  const token = randomBytes(20).toString('hex')
+  const url = 'https://gateway.invalid/v1'
+  await modal.locator('#mc-url').fill(url + '/chat/completions')
+  await expect(modal.locator('#mc-secret')).toHaveAttribute('type', 'password')
+  await modal.locator('#mc-secret').fill(token)
+  await expect(button(modal, '测试并保存')).toBeDisabled()
+  await modal.getByRole('checkbox').press('Space')
+  await click(modal, '测试并保存')
+  const row = ops.locator('.mc-catalog tr').filter({ hasText: 'demo/qa:chat' })
+  await expect(row).toContainText('已接入')
+  await expect(modal).toHaveCount(0)
+  await ops.reload()
+  await nav(ops, '模型中心')
+  await click(row, '管理连接')
+  await expect(modal.locator('#mc-url')).toHaveValue(url)
+  await expect(modal.locator('#mc-secret')).toHaveValue('')
+  const leaks = await ops.evaluate((raw) =>
+    [document.body.innerText, JSON.stringify(localStorage), JSON.stringify(sessionStorage)]
+      .some((text) => text.includes(raw)), token)
+  expect(leaks).toBe(false)
+  await click(modal, '断开连接')
+  await click(ops, '确认断开')
+  await expect(row).toContainText('未连接')
+  console.log('模型登记、确认测试、保存后刷新、密钥不回显和断开连接通过（隔离供应商）')
+}
 async function enterpriseFlow() {
   const ownerTerms = '总店 · 经纪人 · 企业管理员'
   const memberTerms = '湖畔店 · 经纪人 · 普通成员'
@@ -338,6 +374,7 @@ async function enterpriseFlow() {
   await a.getByText(member, { exact: true }).first().waitFor()
   await snapshot(a, '10-members')
   console.log('跨店邀请、建档复核、区域共享、字段脱敏、双向确认与接收后归属通过')
+  if (process.env.EP_BROWSER_MODEL_FIXTURE === '1') await modelConnectionFlow(ops)
 }
 try {
   if (full) {

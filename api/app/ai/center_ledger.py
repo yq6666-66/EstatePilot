@@ -25,7 +25,12 @@ TASKS = {
     "follow_up": "跟进草稿",
     "handover": "交接摘要",
 }
-VENDORS = {"bailian": "阿里云百炼", "deepseek": "DeepSeek", "openai": "OpenAI"}
+VENDORS = {
+    "bailian": "阿里云百炼",
+    "deepseek": "DeepSeek",
+    "openai": "OpenAI",
+    "compatible": "其他兼容服务",
+}
 INPUT_LIMIT = 8192
 OUTPUT_LIMIT = 1024
 DEADLINE = 25
@@ -43,6 +48,18 @@ class Catalog(RegistryBase):
     input_rate: Mapped[int]  # yuan per million × 1000 = billionths per token
     output_rate: Mapped[int]
     revised: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class ModelConnection(RegistryBase):
+    """Only verified endpoints. Keep secrets out of the catalogue and all receipts."""
+
+    __tablename__ = "ai_model_connections"
+    __table_args__: ClassVar = {"schema": "public"}
+    model_key: Mapped[str] = mapped_column(primary_key=True)
+    base_url: Mapped[str]
+    ciphertext: Mapped[str]
+    revision: Mapped[str]
+    verified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class Policy(RegistryBase):
