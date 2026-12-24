@@ -35,12 +35,12 @@ import {
   stamp,
   type User,
   type Session,
-  type Task,
   type Customer,
   type Go,
   type Listing,
 } from './shared/api'
 import Workbench from './features/Workbench'
+import { useInbox } from './features/useInbox'
 import Customers from './features/Customers'
 import ReviewProfile from './features/ReviewProfile'
 import Matches from './features/Matches'
@@ -261,8 +261,8 @@ function Desk({
         ],
       }
     : null
-  const tasks = useQuery({ queryKey: ['/tasks'], queryFn: read<Task[]>('/tasks'), enabled: agent })
-  const pending = (tasks.data || []).filter((t) => t.status === 'pending')
+  const inbox = useInbox(session, agent)
+  const { pending } = inbox
   const homes = useQuery({
     queryKey: ['/listings'],
     queryFn: read<Listing[]>('/listings'),
@@ -277,6 +277,11 @@ function Desk({
     // Invitations and enterprise approvals can be accepted by another account while this desk is open.
     if (portal && [hub, 'members', 'support'].includes(page)) {
       void client.invalidateQueries({ queryKey: ['/portal'] })
+    }
+    // Another agent may have handed off a client while this desk was open.
+    if (agent && (page === 'P02' || page === 'tasks')) {
+      inbox.retry()
+      void client.invalidateQueries({ queryKey: ['/customers'] })
     }
     setRoute({ page, id, action })
     window.scrollTo(0, 0)
@@ -327,7 +332,7 @@ function Desk({
                     >
                       <I size={18} />
                       <span>{label}</span>
-                      {key === 'tasks' && <small>{pending.length}</small>}
+                      {key === 'tasks' && inbox.total !== null && <small>{inbox.total}</small>}
                     </button>
                   ),
                 )}
@@ -509,7 +514,10 @@ function Desk({
                 <ModelAccess.Provider value={access}>
                   <div key={[page, id, action, user.id].join(':')}>
                     {page === 'P02' || page === 'tasks' ? (
-                      <Workbench {...{ session, customers, go, showModels }} all={page === 'tasks'} />
+                      <Workbench
+                        {...{ session, customers, go, showModels, inbox }}
+                        all={page === 'tasks'}
+                      />
                     ) : page === 'P03' ? (
                       <Customers {...{ customers, customer, go, refresh }} />
                     ) : page === 'P04' ? (

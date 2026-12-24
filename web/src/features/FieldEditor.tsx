@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button, Input, InputNumber, Checkbox, Select, Switch, Alert } from 'antd'
 import type { Profile } from '../shared/api'
 import { labels, type Key } from './profile'
+import { parseRoomInput } from './roomInput'
 export function FieldEditor({
   field: k,
   profile,
@@ -15,11 +16,17 @@ export function FieldEditor({
 }) {
   const [p, update] = useState(profile)
   const [warn, setWarn] = useState('')
+  const [roomText, setRoomText] = useState(String(profile.rooms ?? ''))
+  const roomEdit = parseRoomInput(roomText, p.rooms_required)
   const e = p.exception ?? { destination: '', transport: '步行', minutes: 15, max_rent: 3500 }
   function editException(patch: Partial<typeof e>) {
     update({ ...p, exception: { ...e, ...patch } })
   }
   function submit() {
+    if (k === 'rooms') {
+      if (!roomEdit) return setWarn('请输入 1 至 20 的整数或中文户型，例如 2、两居或三室。')
+      return save({ ...p, ...roomEdit })
+    }
     if (
       k === 'exception' &&
       (!p.exception || !e.destination.trim() || e.minutes < 1 || !p.max_rent || e.max_rent <= p.max_rent)
@@ -27,7 +34,7 @@ export function FieldEditor({
       return setWarn('先核实通常上限，并填写目的地、正整数分钟数和较高的例外上限。')
     save(p)
   }
-  const num = ['rooms', 'target', 'max_rent', 'commute', 'cat_count'].includes(k)
+  const num = ['target', 'max_rent', 'commute', 'cat_count'].includes(k)
   return (
     <div className="fieldEditor">
       <strong>修改{labels[k]}</strong>
@@ -82,29 +89,41 @@ export function FieldEditor({
             unCheckedChildren="未指定"
             onChange={(v) => update({ ...p, metro: v })}
           />
-        ) : num ? (
+        ) : k === 'rooms' ? (
           <>
-            <InputNumber
+            <Input
               autoFocus
               aria-label={labels[k]}
-              placeholder="未提供"
-              precision={0}
-              min={k === 'cat_count' ? 0 : 1}
-              value={p[k] as number | null}
-              onChange={(v) =>
-                update({ ...p, [k]: v, ...(k === 'rooms' && !v ? { rooms_required: false } : {}) })
-              }
+              placeholder="卧室数，例如 2 或两居"
+              value={roomText}
+              status={warn ? 'error' : undefined}
+              onChange={(v) => {
+                setRoomText(v.target.value)
+                if (!v.target.value.trim()) update({ ...p, rooms_required: false })
+                setWarn('')
+              }}
+              onPressEnter={(e) => {
+                if (!e.nativeEvent.isComposing) submit()
+              }}
             />
-            {k === 'rooms' && (
-              <Checkbox
-                disabled={!p.rooms}
-                checked={p.rooms_required}
-                onChange={(v) => update({ ...p, rooms_required: v.target.checked })}
-              >
-                只接受该户型
-              </Checkbox>
-            )}
+            <Checkbox
+              disabled={!roomEdit?.rooms}
+              checked={roomEdit?.rooms_required ?? false}
+              onChange={(v) => update({ ...p, rooms_required: v.target.checked })}
+            >
+              只接受该户型
+            </Checkbox>
           </>
+        ) : num ? (
+          <InputNumber
+            autoFocus
+            aria-label={labels[k]}
+            placeholder="未提供"
+            precision={0}
+            min={k === 'cat_count' ? 0 : 1}
+            value={p[k] as number | null}
+            onChange={(v) => update({ ...p, [k]: v })}
+          />
         ) : (
           <Input
             autoFocus

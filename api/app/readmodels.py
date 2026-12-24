@@ -170,8 +170,9 @@ def handoff_view(db, user, h):
     shared = h.status == "pending" and h.from_id == c.owner_id and h.snapshot_version == c.business_version
     if shared:
         shared = sharing.eligible_agent(db, c.store, db.get(Account, h.to_id))
-    visible = shared or user.id == c.owner_id and h.status == "accepted"
-    preview = visible and user.id != c.owner_id and db.info.get("tenant")
+    owner = user.id == c.owner_id and user.store == c.store
+    visible = (shared and (owner or user.id == h.to_id)) or (owner and h.status == "accepted")
+    preview = visible and not owner and db.info.get("tenant")
     name = f"客户 · {c.id[-4:]}" if preview else c.name
     data = h.snapshot if visible else {"tasks": [], "appointments": []}
     if preview:
@@ -189,8 +190,9 @@ def handoff_view(db, user, h):
         status=h.status,
         created_at=iso(h.created_at),
         customer_id=c.id if visible else "",
-        customer_name=name if visible else "已关闭交接",
-        reason=h.reason if user.id == c.owner_id else "",
+        customer_name=name if visible or owner else "",
+        # Returning an offer revokes the preview, but its author keeps their own explanation.
+        reason=h.reason if h.status == "returned" and (owner or user.id == h.to_id) else "",
         summary=h.summary if visible else "",
         **data,
     )

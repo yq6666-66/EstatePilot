@@ -15,6 +15,10 @@ const labels = {
   returned: '已退回',
   expired: '已过期',
 }
+function handoffTitle(h: Handoff) {
+  return h.customer_name || '交接回执 · ' + h.id.slice(-6)
+}
+
 function Owners({ from, to, stage }: { from: string; to: string; stage: Handoff['status'] | 'draft' }) {
   return (
     <div className="wf-owners wf-pad wf-body">
@@ -154,7 +158,7 @@ export default function Handoffs(props: WorkflowProps) {
   }
   const canLeave = () => !dirty || window.confirm('尚有未提交内容，确认放弃并切换？')
   const review = useReview(props, () => {
-    setChosen('')
+    setChosen(draftMode ? '' : original?.id || '')
     setWriting(false)
     clear()
     reload()
@@ -288,7 +292,9 @@ export default function Handoffs(props: WorkflowProps) {
               )}
               {all.map((h) => (
                 <option key={h.id} value={h.id}>
-                  {h.id}　{h.customer_name}　{h.from_name} → {h.to_name}　{labels[h.status]}
+                  {handoffTitle(h)}　{h.from_name} → {h.to_name}　{labels[h.status]}　
+                  {moment(h.created_at)}
+                  {h.customer_name && '　' + h.id}
                 </option>
               ))}
             </select>
@@ -397,10 +403,10 @@ export default function Handoffs(props: WorkflowProps) {
           <div className="wf-row between">
             <div className="wf-row">
               <h2>
-                {selected.customer_name}
+                {handoffTitle(selected)}
                 {selected.status === 'pending' && (incoming ? ' · 接收核对' : ' · 交出核对')}
               </h2>
-              <span className="wf-id">{selected.customer_id}</span>
+              {selected.customer_id && <span className="wf-id">{selected.customer_id}</span>}
             </div>
             <span className={'wf-status ' + (selected.status === 'pending' ? 'warn' : '')}>
               {labels[selected.status]}
@@ -470,6 +476,7 @@ export default function Handoffs(props: WorkflowProps) {
                 {selected.from_name}
                 <ArrowRight size={16} />
                 {selected.to_name}
+                <span className="wf-note">{moment(selected.created_at)} 发起</span>
               </div>
               <Banner>
                 {selected.status === 'accepted'
@@ -477,8 +484,13 @@ export default function Handoffs(props: WorkflowProps) {
                   : selected.status === 'expired'
                     ? '业务内容已经变更。原申请已失效，请原负责人复核后重新发起。'
                     : '本次未转移责任，仍由原负责人跟进。'}
-                {selected.reason && ' 退回原因为“' + selected.reason + '”。'}
               </Banner>
+              {selected.status === 'returned' && selected.reason && (
+                <div>
+                  <h3>{incoming ? '我填写的退回原因' : '退回原因'}</h3>
+                  <div className="wf-quote">{selected.reason}</div>
+                </div>
+              )}
               {selected.status === 'accepted' && incoming && selected.customer_id && (
                 <button className="wf-button" onClick={() => go('P03', selected.customer_id)}>
                   打开已接收的客户档案

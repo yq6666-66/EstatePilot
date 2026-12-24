@@ -45,6 +45,12 @@ type Editable = Draft & {
   }
 }
 const fieldNames: Record<string, string> = { ...labels, rooms_required: '硬性户型' }
+const exampleHints: Record<string, string> = {
+  first: '“三千左右”是目标价。猫是否随住、周末能否看房仍需核实。',
+  update: '客户已确认猫会随住，只看两居。通常上限为 3,200 元，放宽到 3,500 元需满足步行条件。',
+  metro: '客户平时坐地铁去云港中心。请分开核对日常通勤方式和步行条件。',
+  full: '客户已确认猫会随住，只看两居。周末能否看房要等周五确认。步行到云港中心不超过 15 分钟时，月租上限才可放宽到 3,500 元。',
+}
 function needsReview(d: Editable, k: Key) {
   return d.unverified?.includes(k) || (k === 'rooms' && d.unverified?.includes('rooms_required'))
 }
@@ -121,6 +127,9 @@ export default function ReviewProfile({
   )
   const [expand, setExpand] = useState(false)
   const rows = expand || !replay ? keys : changes
+  const remaining = changes.filter(
+    (k) => !sel.includes(k) && (k !== 'rooms' || hasChange(prof, base, k) || (d && needsReview(d, k))),
+  )
   const active = focus ? d?.evidence[focus] || '' : ''
   const pending = sources.data?.filter((x) => x.pending.length > 0) || []
   const src = pending.find((x) => x.id === source)
@@ -136,7 +145,7 @@ export default function ReviewProfile({
     setRaw(row.text)
     setName(row.name || c?.name || '')
     select(
-      row.selected ??
+      row.selected?.filter((k) => k !== 'rooms' || changed.includes(k)) ??
         changed.filter(
           (k) =>
             k !== 'exception' &&
@@ -181,6 +190,7 @@ export default function ReviewProfile({
     }
   }
   function toggle(k: Key, on: boolean, proposed = prof) {
+    if (k === 'rooms' && !hasChange(proposed, base, k)) on = false
     if (k === 'exception' && on && proposed.exception && !merged.max_rent) {
       message.warning('请先选入通常上限')
       return
@@ -299,7 +309,18 @@ export default function ReviewProfile({
   if (opening || (!d && examples.isPending)) return <Busy />
   const sourceNum = (c?.history.length || 0) + 1
   const current = d?.text || ''
-  const idx = active ? current.indexOf(active) : -1
+  const example = examples.data?.find((ex) => ex.text === (d ? current : text).trim())?.id
+  // Only the built-in conversation has known turn boundaries. Preserve arbitrary notes verbatim.
+  const turns = replay && example === 'full' ? current.trim().split('\n') : [current]
+  function turnOf(evidence?: string) {
+    if (evidence) {
+      for (let i = turns.length - 1; i >= 0; i--) {
+        if (turns[i].includes(evidence)) return i
+      }
+    }
+    return -1
+  }
+  const activeTurn = turnOf(active)
   function returnToInput() {
     setD(null)
     setError('')
@@ -376,7 +397,10 @@ export default function ReviewProfile({
               <>
                 <p>粘贴虚构客户的对话，或选用内置样例。手工录入支持自由填写。</p>
                 <h3>确认之前</h3>
-                <p>“三千左右”保留为目标价。猫是否随住、周末能否看房仍需核实。</p>
+                <p>
+                  {exampleHints[example || ''] ??
+                    '请按原话区分硬性条件、偏好和待确认事项。未提及的内容可留空。'}
+                </p>
                 <p className="hint">
                   <Info size={16} />
                   请勿填写真实姓名、联系方式或地址。
@@ -476,7 +500,7 @@ export default function ReviewProfile({
             <aside className="source pad">
               <div className="between">
                 <h2>沟通原文</h2>
-                <span className="sub">{sourceNum} 条记录</span>
+                <span className="sub">{sourceNum + turns.length - 1} 条记录</span>
               </div>
               <div className="history">
                 {c?.history.slice(-2).map((h, i) => (
@@ -489,26 +513,37 @@ export default function ReviewProfile({
                     <p>{h.text}</p>
                   </article>
                 ))}
-                <article>
-                  <div>
-                    <small className="marked">{String(sourceNum).padStart(2, '0')}</small>
-                    <b>{live ? '虚构案例' : name || '新客户'}</b>
-                    <time>{dayTime(d.created_at)}</time>
-                  </div>
-                  <p>
-                    {idx >= 0 ? (
-                      <>
-                        {current.slice(0, idx)}
-                        <mark>{active}</mark>
-                        {current.slice(idx + active.length)}
-                      </>
-                    ) : (
-                      current || '手工填写，未附原话'
-                    )}
-                  </p>
-                </article>
+                {turns.map((part, i) => {
+                  const idx = i === activeTurn ? part.indexOf(active) : -1
+                  return (
+                    <article key={sourceNum + i}>
+                      <div>
+                        <small className={i === activeTurn || turns.length === 1 ? 'marked' : ''}>
+                          {String(sourceNum + i).padStart(2, '0')}
+                        </small>
+                        <b>{live ? '虚构案例' : name || '新客户'}</b>
+                        {turns.length > 1 ? (
+                          <span className="sub">第 {i + 1} 轮</span>
+                        ) : (
+                          <time>{dayTime(d.created_at)}</time>
+                        )}
+                      </div>
+                      <p>
+                        {idx >= 0 ? (
+                          <>
+                            {part.slice(0, idx)}
+                            <mark>{active}</mark>
+                            {part.slice(idx + active.length)}
+                          </>
+                        ) : (
+                          part || '手工填写，未附原话'
+                        )}
+                      </p>
+                    </article>
+                  )
+                })}
               </div>
-              {idx >= 0 && focus && (
+              {activeTurn >= 0 && focus && (
                 <div className="hint green">
                   <MessageSquareText size={16} />
                   已定位{labels[focus]}的原话
@@ -543,7 +578,7 @@ export default function ReviewProfile({
                   <Mode mode={d.mode} />
                 </h2>
                 <span className="sub" aria-live="polite">
-                  {sel.length} 项已选 / {changes.filter((k) => !sel.includes(k)).length} 项待审核
+                  {sel.length} 项已选 / {remaining.length} 项待审核
                 </span>
               </div>
               {live && (
@@ -579,7 +614,7 @@ export default function ReviewProfile({
                       checked={sel.includes(k)}
                       disabled={
                         locked ||
-                        (live && !hasChange(prof, base, k)) ||
+                        ((live || k === 'rooms') && !hasChange(prof, base, k)) ||
                         (k === 'exception' && !prof.exception && !base.exception)
                       }
                       onChange={(e) => toggle(k, e.target.checked)}
@@ -599,7 +634,7 @@ export default function ReviewProfile({
                     </button>
                     {d.evidence[k] ? (
                       <button className="proof" aria-label={'定位' + labels[k]} onClick={() => choose(k)}>
-                        {String(sourceNum).padStart(2, '0')}
+                        {String(sourceNum + Math.max(0, turnOf(d.evidence[k]))).padStart(2, '0')}
                       </button>
                     ) : (
                       <small>

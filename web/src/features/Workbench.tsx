@@ -1,20 +1,8 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import type { useInbox } from './useInbox'
 import { App, Button } from 'antd'
 import { Plus, Sparkles, ChevronRight, PencilLine, CalendarClock, Cpu } from 'lucide-react'
-import {
-  type Appointment,
-  type Customer,
-  type Draft,
-  type Go,
-  type Handoff,
-  type Session,
-  type Task,
-  read,
-  stamp,
-  api,
-  dayTime,
-} from '../shared/api'
+import { type Customer, type Go, type Session, stamp, api, dayTime } from '../shared/api'
 import { Heading, DraftBadge, LinkButton, Busy, Mode } from '../shared/ui'
 import { useWorkspace } from '../shared/workspace'
 type Entry = {
@@ -33,44 +21,27 @@ export default function Workbench({
   go,
   all,
   showModels,
+  inbox,
 }: {
   session: Session
   customers: Customer[]
   go: Go
   all: boolean
   showModels: boolean
+  inbox: ReturnType<typeof useInbox>
 }) {
   const [tab, setTab] = useState(all ? '待处理' : '优先任务'),
     [chosen, setChosen] = useState('')
-  const task = useQuery({ queryKey: ['/tasks'], queryFn: read<Task[]>('/tasks') })
-  const appointments = useQuery({
-    queryKey: ['/appointments'],
-    queryFn: read<Appointment[]>('/appointments'),
-  })
-  const drafts = useQuery({
-    queryKey: ['/drafts'],
-    queryFn: read<(Draft & { name?: string })[]>('/drafts'),
-  })
-  const hands = useQuery({ queryKey: ['/handoffs'], queryFn: read<Handoff[]>('/handoffs') })
+  const { task, drafts, error, retry, total } = inbox
   const { message, modal } = App.useApp()
   const { examples } = useWorkspace()
-  const error = task.error || appointments.error || drafts.error || hands.error
-  if (error)
-    return (
-      <Busy
-        error={error}
-        retry={() => {
-          ;[task, appointments, drafts, hands].forEach((q) => void q.refetch())
-        }}
-      />
-    )
-  if (!task.data || !appointments.data || !drafts.data || !hands.data) return <Busy />
+  if (error) return <Busy error={error} retry={retry} />
+  if (!task.data || !drafts.data || total === null) return <Busy />
   const now = stamp(session.now),
     day = now.slice(0, 10),
     hour = Number(now.slice(11, 13)),
     today = (at: string) => stamp(at).startsWith(day)
-  const pending: Entry[] = task.data
-    .filter((t) => t.status === 'pending')
+  const pending: Entry[] = inbox.pending
     .map((t) => ({
       id: t.id,
       cid: t.customer_id,
@@ -83,17 +54,15 @@ export default function Workbench({
     .sort((a, b) => a.at.localeCompare(b.at))
   const soon = pending.filter((t) => today(t.at)),
     late = pending.filter((t) => t.status === '已逾期')
-  const visits: Entry[] = appointments.data
-    .filter((a) => a.status === 'scheduled' && stamp(a.end_at) > now)
-    .map((a) => ({
-      id: a.id,
-      cid: a.customer_id,
-      name: a.customer_name,
-      at: a.start_at,
-      title: a.listing_name + ' · 预约带看',
-      status: '已预约',
-      kind: 'visit',
-    }))
+  const visits: Entry[] = inbox.visits.map((a) => ({
+    id: a.id,
+    cid: a.customer_id,
+    name: a.customer_name,
+    at: a.start_at,
+    title: a.listing_name + ' · 预约带看',
+    status: '已预约',
+    kind: 'visit',
+  }))
   const open: Entry[] = drafts.data.map((d) => ({
     id: d.id,
     cid: d.customer_id || undefined,
@@ -104,16 +73,14 @@ export default function Workbench({
     title: d.text || '手工录入的需求',
     status: '待审核',
   }))
-  const incoming: Entry[] = hands.data
-    .filter((h) => h.status === 'pending' && session.user.id === h.to_id)
-    .map((h) => ({
-      id: h.id,
-      name: h.customer_name,
-      at: h.created_at,
-      title: h.from_name + ' 发起的交接',
-      status: '待接手',
-      kind: 'handoff',
-    }))
+  const incoming: Entry[] = inbox.incoming.map((h) => ({
+    id: h.id,
+    name: h.customer_name,
+    at: h.created_at,
+    title: h.from_name + ' 发起的交接',
+    status: '待接手',
+    kind: 'handoff',
+  }))
   const lin = examples && customers.find((c) => c.id === 'C-024')
   const example: Entry[] =
     lin &&
@@ -245,9 +212,14 @@ export default function Workbench({
           <div className="between panelTop">
             <h2>{tab}</h2>
             {!all && (
-              <LinkButton onClick={() => go('tasks')}>
-                全部待办　{pending.length + open.length + incoming.length + visits.length}
-              </LinkButton>
+              <div className="actions">
+                {incoming.length > 0 && (
+                  <LinkButton onClick={() => change(tab === '待接手' ? '优先任务' : '待接手')}>
+                    {tab === '待接手' ? '返回优先任务' : '待接手 ' + incoming.length}
+                  </LinkButton>
+                )}
+                <LinkButton onClick={() => go('tasks')}>全部待办　{total}</LinkButton>
+              </div>
             )}
           </div>
           <div className="taskGrid colNames">
