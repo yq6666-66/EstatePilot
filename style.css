@@ -247,7 +247,8 @@ header span {
   margin-top: 10px;
 }
 .links {
-  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 20px;
 }
 .links a {
@@ -682,7 +683,7 @@ blockquote,
   }
   .links {
     justify-content: flex-start;
-    gap: 21px;
+      gap: 8px 15px;
     margin: 5px 0 -6px;
   }
   .links a {
