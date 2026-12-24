@@ -1,4 +1,5 @@
 import { useWorkspace } from '../../shared/workspace'
+import ModelSubmission from '../ModelSubmission'
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import {
@@ -865,6 +866,12 @@ function AgentSchedule(props: WorkflowProps & { person: Customer }) {
                     maxLength={1000}
                   />
                   <Banner kind="warn">只写入模拟发件箱，不会联系真实客户。</Banner>
+                  <ModelSubmission
+                    task="follow_up"
+                    materials={[{ label: '当前沟通草稿', text: body }]}
+                    listings={data.matches}
+                    disabled={locked || (usePicks && hasStale)}
+                  />
                 </>
               )}
               {tab === 'communication' && (

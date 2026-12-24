@@ -1,0 +1,29 @@
+.model-submission.ant-modal {
+  top: clamp(12px, 5vh, 60px);
+  padding-bottom: 12px;
+}
+.model-submission .ant-modal-body {
+  max-height: calc(100dvh - 184px);
+  overflow: auto;
+  padding: 2px 4px;
+  margin: 0 -4px;
+  overflow-wrap: anywhere;
+}
+.model-materials {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.model-materials .ant-checkbox-group {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  background: var(--soft);
+  border-radius: 6px;
+}
+.model-materials .between > label {
+  font-weight: 600;
+}
+.model-materials .ant-btn-link {
+  padding: 0;
+}

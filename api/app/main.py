@@ -12,7 +12,29 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from app import actions, core, portal, readmodels, sharing
 from app.ai import center
 from app.common import uid
-from app.db import create_db_engine, initialize, settings
+from app.db import PG_REQUEST_LIMIT, create_db_engine, initialize, settings
+
+
+async def admit(request, call_next):
+    """Queue before entering the synchronous DB dependencies, never inside a worker thread."""
+    gate = getattr(request.app.state, "db_slots", None)
+    if gate is None or not request.url.path.startswith("/api/"):
+        return await call_next(request)
+    try:
+        async with asyncio.timeout(8):
+            await gate.acquire()
+    except TimeoutError:
+        message = "服务繁忙，请稍后重试。本次请求尚未执行。"
+        return JSONResponse(
+            {"detail": message, "message": message, "trace_id": request.state.trace_id},
+            status_code=503,
+            headers={"Retry-After": "2"},
+        )
+    try:
+        # Function-scoped dependencies commit or roll back before the response starts.
+        return await call_next(request)
+    finally:
+        gate.release()
 
 
 def create_app():
@@ -34,6 +56,9 @@ def create_app():
         engine = create_db_engine(cfg)
         app.state.engine = engine
         app.state.config = cfg
+        app.state.db_slots = (
+            asyncio.BoundedSemaphore(PG_REQUEST_LIMIT) if engine.dialect.name == "postgresql" else None
+        )
         try:
             initialize(engine, cfg)
             job = asyncio.create_task(reclaim(engine)) if cfg.env == "saas" else None
@@ -49,7 +74,7 @@ def create_app():
 
     app = FastAPI(
         title="EstatePilot · 房产经纪业务助手",
-        version="0.2.0",
+        version="0.5.0",
         lifespan=lifespan,
         docs_url=None if os.getenv("EP_PUBLIC") == "1" else "/docs",
         redoc_url=None,
@@ -64,9 +89,12 @@ def create_app():
             if path == "/api/v1/health":
                 from sqlalchemy import text
 
-                try:
+                def ping():
                     with request.app.state.engine.connect() as c:
                         c.execute(text("SELECT 1 FROM public.ep_workspaces LIMIT 1"))
+
+                try:
+                    await asyncio.to_thread(ping)
                 except OperationalError:
                     return error(request, 503, "数据库暂时不可用")
                 return JSONResponse({"status": "ok", "env": "saas"})
@@ -84,7 +112,7 @@ def create_app():
             and request.headers.get("sec-fetch-site") == "cross-site"
         ):
             return error(request, 403, "请从工作台提交")
-        response = await call_next(request)
+        response = await admit(request, call_next)
         response.headers["X-Trace-Id"] = request.state.trace_id
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Frame-Options"] = "DENY"

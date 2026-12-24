@@ -10,6 +10,7 @@ import {
   Sparkles,
   Clock3,
   ArrowRight,
+  Cpu,
 } from 'lucide-react'
 import {
   type Customer,
@@ -26,11 +27,27 @@ import {
   money,
   stamp,
 } from '../shared/api'
-import { Heading, DraftBadge, Badge, Review, Busy } from '../shared/ui'
+import { Heading, Mode, Review, Busy } from '../shared/ui'
 import { blank, describe, keys, labels, hasChange, mergeSelected, type Key } from './profile'
 import { FieldEditor } from './FieldEditor'
 import { useWorkspace } from '../shared/workspace'
-type Editable = Draft & { name?: string; selected?: Key[] }
+type Editable = Draft & {
+  name?: string
+  selected?: Key[]
+  unverified?: string[]
+  origin?: {
+    model: string
+    version: string
+    prompt: string
+    elapsed_ms: number | null
+    case_id: string
+    revision: number
+  }
+}
+const fieldNames: Record<string, string> = { ...labels, rooms_required: '硬性户型' }
+function needsReview(d: Editable, k: Key) {
+  return d.unverified?.includes(k) || (k === 'rooms' && d.unverified?.includes('rooms_required'))
+}
 type Source = { id: string; text: string; pending: string[]; occurred_at: string }
 const paths: Record<string, string> = {
   budget: '月租',
@@ -48,18 +65,21 @@ export default function ReviewProfile({
   go,
   refresh,
   action,
+  showModels,
 }: {
   customer: Customer | null
   session: Session
   go: Go
   refresh: () => void
   action?: string
+  showModels: boolean
 }) {
   const examples = useQuery({ queryKey: ['/examples'], queryFn: read<Example[]>('/examples') })
   const sourcePath = '/customers/' + c?.id + '/sources'
   const sources = useQuery({ queryKey: [sourcePath], queryFn: read<Source[]>(sourcePath), enabled: !!c })
   const base = c?.profile || blank
   const [d, setD] = useState<Editable | null>(null)
+  const [opening, setOpening] = useState(!!action?.startsWith('draft:'))
   const [name, setName] = useState(c?.name || ''),
     [raw, setRaw] = useState<string | null>(null),
     [busy, setBusy] = useState(false)
@@ -74,7 +94,7 @@ export default function ReviewProfile({
     [reason, setReason] = useState('')
   const [source, sourceId] = useState<string | null>(null),
     [decide, setDecide] = useState(false)
-  const { message } = App.useApp()
+  const { message, modal } = App.useApp()
   const manual = action === 'manual' || session.mode === 'manual'
   const workspace = useWorkspace()
   const text =
@@ -95,20 +115,36 @@ export default function ReviewProfile({
   const prof = d?.profile || blank
   const merged = mergeSelected(base, prof, sel)
   const replay = d?.mode === 'replay'
-  const changes = keys.filter((k) => !!d?.evidence[k] || hasChange(prof, base, k))
+  const live = d?.mode === 'live'
+  const changes = keys.filter((k) =>
+    live ? hasChange(prof, base, k) || needsReview(d, k) : !!d?.evidence[k] || hasChange(prof, base, k),
+  )
   const [expand, setExpand] = useState(false)
   const rows = expand || !replay ? keys : changes
   const active = focus ? d?.evidence[focus] || '' : ''
   const pending = sources.data?.filter((x) => x.pending.length > 0) || []
   const src = pending.find((x) => x.id === source)
   const [saving, saveDraft] = useState(false)
+  const locked = busy || saving || !!edit
   function init(row: Editable) {
+    if (row.status !== 'open' || row.customer_id !== (c?.id ?? null)) {
+      setError('草稿已处理或关联客户不符，请返回工作台核对。')
+      return
+    }
     const changed = keys.filter((k) => hasChange(row.profile, base, k))
     setD(row)
     setRaw(row.text)
     setName(row.name || c?.name || '')
-    select(row.selected ?? changed.filter((k) => k !== 'exception'))
-    choose(row.profile.exception ? 'exception' : changed[0] || null)
+    select(
+      row.selected ??
+        changed.filter(
+          (k) =>
+            k !== 'exception' &&
+            !needsReview(row, k) &&
+            !(k === 'max_rent' && base.exception && needsReview(row, 'exception')),
+        ),
+    )
+    choose(changed.includes('exception') ? 'exception' : changed[0] || null)
     editing(null)
     setError('')
   }
@@ -121,6 +157,9 @@ export default function ReviewProfile({
         })
         .catch((e) => {
           if (alive) setError(e.message)
+        })
+        .finally(() => {
+          if (alive) setOpening(false)
         })
       return () => {
         alive = false
@@ -141,29 +180,58 @@ export default function ReviewProfile({
       setBusy(false)
     }
   }
-  function toggle(k: Key, on: boolean) {
-    if (k === 'exception' && on && prof.exception && !merged.max_rent) {
+  function toggle(k: Key, on: boolean, proposed = prof) {
+    if (k === 'exception' && on && proposed.exception && !merged.max_rent) {
       message.warning('请先选入通常上限')
       return
     }
-    select((old) =>
-      on
-        ? [...new Set([...old, k])]
-        : old.filter((x) => x !== k && (k !== 'max_rent' || x !== 'exception')),
-    )
+    if (
+      live &&
+      k === 'exception' &&
+      on &&
+      proposed.exception &&
+      merged.max_rent &&
+      proposed.exception.max_rent <= merged.max_rent
+    ) {
+      message.warning('例外上限需高于通常上限，请先修改条件。')
+      return
+    }
+    select((old) => {
+      const resetException = k === 'max_rent' && (live || !on || !proposed.max_rent)
+      const retained = resetException ? old.filter((x) => x !== 'exception') : old
+      return on ? [...new Set([...retained, k])] : retained.filter((x) => x !== k)
+    })
   }
   function apply(p: Profile, k: Key) {
     if (!d) return
     setD({ ...d, profile: p })
-    toggle(k, true)
+    toggle(k, live ? hasChange(p, base, k) && (k !== 'exception' || !p.exception) : true, p)
     editing(null)
     choose(k)
-    if (k === 'max_rent' && !p.max_rent) select((prev) => prev.filter((f) => f !== 'exception'))
     setError('')
+  }
+  function reject(draft: Editable) {
+    modal.confirm({
+      title: '拒绝这份草稿？',
+      content: '拒绝后不能再编辑或转入这份草稿。原档案和已产生的模型费用不变。',
+      okText: '确认拒绝',
+      okButtonProps: { danger: true },
+      cancelText: '返回',
+      async onOk() {
+        try {
+          await api('/drafts/' + draft.id + '/reject', 'POST', { revision: draft.revision })
+          refresh()
+          go('P02')
+        } catch (e) {
+          setError((e as Error).message)
+        }
+      },
+    })
   }
   async function persist() {
     if (!d) return
     saveDraft(true)
+    setError('')
     try {
       const saved = await api<Editable>('/drafts/' + d.id, 'PATCH', {
         revision: d.revision,
@@ -183,11 +251,19 @@ export default function ReviewProfile({
   async function inspect(kind: string) {
     if (kind === 'profile.save' && !name.trim()) {
       setError('请填写虚构客户称呼。')
+      message.warning('请填写虚构客户称呼。')
       return
     }
     const payload =
       kind === 'profile.save'
-        ? { text: d?.text, name, profile: merged, draft_id: d?.id, source_ids: src ? [src.id] : [] }
+        ? {
+            text: d?.text,
+            name,
+            profile: merged,
+            draft_id: d?.id,
+            draft_revision: d?.revision,
+            source_ids: src ? [src.id] : [],
+          }
         : kind === 'source.register'
           ? { text, occurred_at: session.now, affected_paths: affected }
           : { source_id: src?.id, reason, decision: 'unchanged', paths: src?.pending }
@@ -215,11 +291,12 @@ export default function ReviewProfile({
         maxLength={40}
         placeholder="输入虚构称呼，例如叶女士"
         value={name}
+        disabled={busy || saving}
         onChange={(e) => setName(e.target.value)}
       />
     </label>
   )
-  if (examples.isPending) return <Busy />
+  if (opening || (!d && examples.isPending)) return <Busy />
   const sourceNum = (c?.history.length || 0) + 1
   const current = d?.text || ''
   const idx = active ? current.indexOf(active) : -1
@@ -243,8 +320,12 @@ export default function ReviewProfile({
           stamp(session.now).slice(0, 10)
         }
         actions={
-          d ? (
-            <Button disabled={!!edit} icon={<PencilLine size={16} />} onClick={returnToInput}>
+          live ? (
+            <Button danger disabled={locked} onClick={() => reject(d)}>
+              拒绝草稿
+            </Button>
+          ) : d ? (
+            <Button disabled={locked} icon={<PencilLine size={16} />} onClick={returnToInput}>
               返回录入
             </Button>
           ) : (
@@ -305,6 +386,20 @@ export default function ReviewProfile({
           </aside>
           <section className="panel pad inputPanel">
             <h2>{c ? '补充客户回复' : '客户需求录入'}</h2>
+            {showModels && (
+              <div className="model-entry">
+                <p className="sub">
+                  本页支持样例回放和手工录入。真实模型仅处理模型中心已核准的虚构案例，不会带入本页内容。
+                </p>
+                <Button
+                  icon={<Cpu size={16} />}
+                  disabled={busy}
+                  onClick={() => go('models', undefined, 'requirements')}
+                >
+                  真实模型提取
+                </Button>
+              </div>
+            )}
             {nameField}
             {!manual && (
               <>
@@ -397,7 +492,7 @@ export default function ReviewProfile({
                 <article>
                   <div>
                     <small className="marked">{String(sourceNum).padStart(2, '0')}</small>
-                    <b>{name || '新客户'}</b>
+                    <b>{live ? '虚构案例' : name || '新客户'}</b>
                     <time>{dayTime(d.created_at)}</time>
                   </div>
                   <p>
@@ -419,14 +514,54 @@ export default function ReviewProfile({
                   已定位{labels[focus]}的原话
                 </div>
               )}
+              {live &&
+                focus === 'rooms' &&
+                d.evidence.rooms_required &&
+                d.evidence.rooms_required !== active && (
+                  <p className="hint">硬性户型依据　“{d.evidence.rooms_required}”</p>
+                )}
+              {live && d.origin && (
+                <div className="model-origin">
+                  <b>
+                    <Cpu size={16} /> {d.origin.model} · {d.origin.version}
+                  </b>
+                  <span>
+                    案例 {d.origin.case_id} · v{d.origin.revision}
+                  </span>
+                  <span>
+                    提示词 {d.origin.prompt}
+                    {d.origin.elapsed_ms != null &&
+                      '　/　' + (d.origin.elapsed_ms / 1000).toFixed(2) + ' 秒'}
+                  </span>
+                </div>
+              )}
             </aside>
             <section className="panel pad">
               <div className="between">
-                <h2>变更核对　{replay ? <DraftBadge /> : <Badge>手工录入</Badge>}</h2>
+                <h2>
+                  变更核对　
+                  <Mode mode={d.mode} />
+                </h2>
                 <span className="sub" aria-live="polite">
                   {sel.length} 项已选 / {changes.filter((k) => !sel.includes(k)).length} 项待审核
                 </span>
               </div>
+              {live && (
+                <div className="model-instructions">
+                  {!!d.unverified?.length && (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      message={'模型待核项　' + d.unverified.map((k) => fieldNames[k] || k).join('、')}
+                      description="模型可能漏提了条件，或原话不足以支持结论。请对照原文，核实后再手工补充。"
+                    />
+                  )}
+                  <p className="sub">
+                    点击依据编号定位原话，点击建议值修改。
+                    {c ? '未选字段沿用原档案。' : '未选字段不写入。'}预算例外需单独采纳。
+                  </p>
+                </div>
+              )}
               {nameField}
               <div className="fieldRow captions">
                 <span />
@@ -442,14 +577,18 @@ export default function ReviewProfile({
                     <Checkbox
                       aria-label={'选入' + labels[k]}
                       checked={sel.includes(k)}
-                      disabled={!!edit || (k === 'exception' && !prof.exception && !base.exception)}
+                      disabled={
+                        locked ||
+                        (live && !hasChange(prof, base, k)) ||
+                        (k === 'exception' && !prof.exception && !base.exception)
+                      }
                       onChange={(e) => toggle(k, e.target.checked)}
                     />
                     <b>{labels[k]}</b>
                     <span className="before">{describe(base, k)}</span>
                     <ArrowRight size={15} className="before" />
                     <button
-                      disabled={!!edit}
+                      disabled={locked}
                       className="fieldVal"
                       onClick={() => {
                         choose(k)
@@ -463,10 +602,18 @@ export default function ReviewProfile({
                         {String(sourceNum).padStart(2, '0')}
                       </button>
                     ) : (
-                      <small>手工</small>
+                      <small>
+                        {!live || hasChange(prof, base, k)
+                          ? '手工'
+                          : needsReview(d, k)
+                            ? '待核'
+                            : c
+                              ? '沿用'
+                              : '未提'}
+                      </small>
                     )}
                     <button
-                      disabled={!!edit}
+                      disabled={locked}
                       aria-label={'修改' + labels[k]}
                       onClick={() => {
                         choose(k)
@@ -485,7 +632,8 @@ export default function ReviewProfile({
                     />
                   ) : (
                     k === 'exception' &&
-                    prof.exception && (
+                    prof.exception &&
+                    (!live || hasChange(prof, base, k)) && (
                       <>
                         <div className="decision">
                           <div>
@@ -504,14 +652,18 @@ export default function ReviewProfile({
                         </div>
                         <div className="between condition">
                           <span>
-                            {sel.includes(k) ? '已选入草稿，尚未保存' : '例外待审核，本次暂不保存。'}
+                            {sel.includes(k)
+                              ? '已选入草稿，尚未保存'
+                              : base.exception
+                                ? '未采纳新例外，保留原条件。'
+                                : '例外待审核，本次暂不保存。'}
                           </span>
                           <div className="actions">
-                            <button className="text-link" disabled={!!edit} onClick={() => editing(k)}>
+                            <button className="text-link" disabled={locked} onClick={() => editing(k)}>
                               修改条件
                             </button>
                             <Button
-                              disabled={!!edit}
+                              disabled={locked}
                               icon={<Check size={16} />}
                               onClick={() => toggle(k, !sel.includes(k))}
                             >
@@ -535,7 +687,7 @@ export default function ReviewProfile({
                     <MessageSquareText size={16} />
                     建议补问
                   </b>
-                  <span>{d.questions.slice(0, 2).join(' ')}</span>
+                  <span>{(live ? d.questions : d.questions.slice(0, 2)).join(' ')}</span>
                 </div>
               )}
             </section>
@@ -546,7 +698,7 @@ export default function ReviewProfile({
               保存档案不会发送消息或创建预约。
             </span>
             <div className="actions">
-              <Button type="text" loading={saving} disabled={!!edit || !!stale} onClick={persist}>
+              <Button type="text" loading={saving} disabled={!!edit || !!stale || busy} onClick={persist}>
                 暂存草稿
               </Button>
               <Button
@@ -610,6 +762,12 @@ export default function ReviewProfile({
           </h2>
           {topic === 'profile.save' ? (
             <>
+              {live && (
+                <p className="sub model-summary">
+                  真实模型草稿　{d.origin?.model}　/　核对以下 {sel.length} 项后写入
+                  {c ? '现有档案' : '新档案'}。
+                </p>
+              )}
               <dl className="facts">
                 {sel.map((k) => (
                   <div key={k}>

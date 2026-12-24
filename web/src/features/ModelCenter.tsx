@@ -1,13 +1,21 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type QueryKey } from '@tanstack/react-query'
 import { Alert, App, Button, Checkbox, Form, Input, InputNumber, Modal, Select, Tabs, Tag } from 'antd'
 import { Link2, Plus, RefreshCw } from 'lucide-react'
-import { api, stamp, type Profile } from '../shared/api'
+import { api, modelRun, stamp, type Profile, type Draft, type Customer } from '../shared/api'
 import { describe, labels } from './profile'
 import { Empty, Field, Panel } from '../portal/common'
 import './modelCenter.css'
 
-type Props = { platform: boolean; admin: boolean; tenant: string; principal: string }
+type ReviewTarget = { customers: Customer[]; openDraft: (draft: Draft) => void }
+type Props = {
+  platform: boolean
+  admin: boolean
+  tenant: string
+  modelKey: QueryKey
+  startWithCases: boolean
+  review?: ReviewTarget
+}
 type Model = {
   key: string
   vendor: string
@@ -32,7 +40,23 @@ type Grant = {
   attempts: number
   tasks: string[]
 }
-type Case = { id: string; source: string; revision: number; state: string; submitted: string }
+type Case = {
+  id: string
+  source: string
+  revision: number
+  state: string
+  submitted: string
+  task: string
+}
+type Recoverable = {
+  attempt_id: string
+  case_id: string
+  revision: number
+  model: string
+  started: string
+  task: string
+  expires: string
+}
 type Run = {
   id: string
   task: string
@@ -57,6 +81,7 @@ type Data = {
   invites: Grant[]
   presets: { id: string; title: string; source: string; task: string; revision: number }[]
   cases: Case[]
+  recoverable: Recoverable[]
   runs: Run[]
   budget: Budget
   pools: Record<string, Budget>
@@ -72,7 +97,9 @@ type Data = {
   }[]
   audit: { id: string; action: string; at: string; actor: string; target: string }[]
 }
+export type { Data as ModelOverview }
 type Save = (path: string, values: object, msg?: string) => Promise<boolean>
+type Generate = (request: ReturnType<typeof modelRun>, fresh?: boolean) => Promise<void>
 type Section = { data: Data; save: Save; busy: boolean }
 const names: Record<string, string> = {
   trial: '特邀体验',
@@ -838,7 +865,7 @@ function Result({ candidate: c, receipt }: { candidate: Candidate; receipt?: Run
     <div className="mc-output">
       {receipt && (
         <p className="sub">
-          {receipt.model.split('/').slice(1).join('/')}
+          真实模型　{receipt.model} · {receipt.version}
           {receipt.elapsed_ms != null && '　·　' + (receipt.elapsed_ms / 1000).toFixed(2) + ' 秒'}
           {receipt.charged != null && '　·　按价卡估算 ' + currency(receipt.charged)}
         </p>
@@ -881,11 +908,124 @@ function Result({ candidate: c, receipt }: { candidate: Candidate; receipt?: Run
     </div>
   )
 }
-export default function ModelCenter({ platform, admin, tenant, principal }: Props) {
-  const { message, modal } = App.useApp()
+type Output = { candidate: Candidate; receipt: Run } | { recovery: Recoverable }
+function ResultDialog({
+  output,
+  review,
+  close,
+  reload,
+}: {
+  output: Output
+  review?: ReviewTarget
+  close: () => void
+  reload: () => void
+}) {
+  const [customerId, choose] = useState('')
+  const [pending, saving] = useState(false)
+  const [error, warn] = useState('')
+  const run = 'recovery' in output ? output.recovery : output.receipt
+  const canImport = !!review && run.task === 'requirements'
+  const missing = customerId && !review?.customers.some((c) => c.id === customerId)
+  async function transfer() {
+    if (!review || !canImport || pending || missing) return
+    saving(true)
+    warn('')
+    try {
+      const draft = await api<Draft>('/drafts/from-model', 'POST', {
+        attempt_id: 'attempt_id' in run ? run.attempt_id : run.id,
+        customer_id: customerId || null,
+      })
+      review.openDraft(draft)
+    } catch (e) {
+      warn((e as Error).message)
+      saving(false)
+      reload()
+    }
+  }
+  return (
+    <Modal
+      open
+      className="mc-result"
+      width={740}
+      title="待核对草稿"
+      closable={!pending}
+      keyboard={!pending}
+      maskClosable={false}
+      onCancel={close}
+      footer={
+        <div className="mc-connect-buttons">
+          <Button disabled={pending} onClick={close}>
+            关闭
+          </Button>
+          {canImport && (
+            <Button type="primary" disabled={!!missing} loading={pending} onClick={transfer}>
+              转入需求核对
+            </Button>
+          )}
+        </div>
+      }
+    >
+      {canImport && (
+        <div className="mc-target">
+          <label htmlFor="mc-customer">关联客户</label>
+          <Select
+            id="mc-customer"
+            aria-label="关联客户"
+            showSearch
+            optionFilterProp="label"
+            value={customerId}
+            disabled={pending}
+            onChange={(id) => {
+              choose(id)
+              warn('')
+            }}
+            options={[
+              { value: '', label: '新建客户' },
+              ...review.customers.map((c) => ({ value: c.id, label: c.name + ' · ' + c.id })),
+            ]}
+          />
+          <p className="sub">
+            {customerId ? '未提及的字段沿用原档案。' : '下一步填写虚构客户称呼。'}
+            仅转入草稿，核对并确认后才写入档案。
+          </p>
+          {'candidate' in output && (
+            <p className="sub">关闭后可在「待转入的草稿」中找回，最长保留 24 小时，特邀到期即失效。</p>
+          )}
+          {(error || missing) && (
+            <Alert type="warning" showIcon message={error || '客户已不可用，请重新选择。'} />
+          )}
+        </div>
+      )}
+      {!canImport && error && <Alert type="warning" showIcon message={error} />}
+      {'candidate' in output ? (
+        <Result candidate={output.candidate} receipt={output.receipt} />
+      ) : (
+        <div className="mc-case">
+          <b>真实模型 · {output.recovery.model}</b>
+          <p>
+            案例 {output.recovery.case_id} · v{output.recovery.revision}　{stamp(output.recovery.started)}{' '}
+            生成
+          </p>
+          <small>请在 {stamp(output.recovery.expires)} 前转入。不会再次调用模型。</small>
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+export default function ModelCenter({
+  platform,
+  admin,
+  tenant,
+  modelKey,
+  startWithCases,
+  review,
+}: Props) {
+  const { message } = App.useApp()
   const [busy, saving] = useState(false)
+  const [output, show] = useState<Output | null>(null)
   const q = useQuery({
-    queryKey: ['/models', tenant, principal, platform, admin],
+    queryKey: modelKey,
     queryFn: () => api<Data>('/models'),
     retry: false,
   })
@@ -912,13 +1052,39 @@ export default function ModelCenter({ platform, admin, tenant, principal }: Prop
       />
     )
   if (!d) return <div className="ep-quiet">正在读取模型与额度…</div>
+  const generate: Generate = async (request, fresh) => {
+    if (busy) return
+    saving(true)
+    try {
+      const { candidate, receipt } = await request.send<{ candidate: Candidate | null; receipt: Run }>(
+        fresh,
+      )
+      if (candidate) show({ candidate, receipt })
+      else if (receipt.status === 'candidate') {
+        const hint =
+          review && receipt.task === 'requirements'
+            ? '请查看下方「待转入的草稿」或工作台已转入的草稿。'
+            : '原回执不含正文，请在「用量与账单」核对。'
+        void message.info('原请求已生成首稿。' + hint + ' 回执 ' + receipt.id, 9)
+      } else if (receipt.status === 'reserved') {
+        void message.info('原请求已受理，结果待查。请稍后用原编号重试。')
+      } else {
+        void message.warning(
+          '未取得可用首稿，' + (names[receipt.status] || '请查阅调用明细') + '。可继续手工录入。',
+        )
+      }
+    } catch (e) {
+      void message.error((e as Error).message)
+    } finally {
+      await q.refetch()
+      saving(false)
+    }
+  }
   const save: Save = async (path, values, msg = '已保存') => {
     if (busy) return false
     saving(true)
     try {
       const r = await api<{
-        candidate?: Candidate
-        receipt?: Run
         connected?: boolean
         message?: string
       }>('/models/' + path, 'POST', values)
@@ -928,20 +1094,6 @@ export default function ModelCenter({ platform, admin, tenant, principal }: Prop
           return false
         }
         void message.success(r.message || '已验证并保存连接。')
-      } else if (path === 'run') {
-        if (r.candidate)
-          modal.info({
-            title: '待核对草稿',
-            content: <Result candidate={r.candidate} receipt={r.receipt} />,
-            width: 740,
-            okText: '关闭',
-          })
-        else
-          void message.warning(
-            '未取得可用首稿，' +
-              (names[r.receipt?.status || ''] || '请查阅调用明细') +
-              '。可继续手工录入。',
-          )
       } else void message.success(msg)
       return true
     } catch (e) {
@@ -953,6 +1105,7 @@ export default function ModelCenter({ platform, admin, tenant, principal }: Prop
     }
   }
   const props = { data: d, save, busy }
+  const target = d.invites.some((i) => i.valid && i.tasks.includes('requirements')) ? review : undefined
   const enabled = d.catalog.filter((c) => c.enabled && c.connected).length
   const title = platform ? '平台模型管理' : admin ? '企业模型配置' : '模型体验'
   const tabs = [
@@ -976,7 +1129,17 @@ export default function ModelCenter({ platform, admin, tenant, principal }: Prop
                 },
               ]
             : []),
-          { key: 'cases', label: '案例体验', children: <Cases {...props} /> },
+          {
+            key: 'cases',
+            label: '案例体验',
+            children: (
+              <Cases
+                {...props}
+                generate={generate}
+                recover={target && ((recovery) => show({ recovery }))}
+              />
+            ),
+          },
         ]),
     { key: 'ledger', label: '用量与账单', children: <Ledger {...props} /> },
     { key: 'analysis', label: '运行对比', children: <Analysis {...props} /> },
@@ -1013,7 +1176,15 @@ export default function ModelCenter({ platform, admin, tenant, principal }: Prop
           {platform ? '全平台' : tenant.slice(-8)}　·　{d.budget.attempts} 次请求
         </span>
       </div>
-      <Tabs items={tabs} animated={false} />
+      <Tabs items={tabs} animated={false} defaultActiveKey={startWithCases ? 'cases' : undefined} />
+      {output && (
+        <ResultDialog
+          output={output}
+          review={target}
+          close={() => show(null)}
+          reload={() => void q.refetch()}
+        />
+      )}
     </div>
   )
 }
@@ -1078,7 +1249,7 @@ function Review({ data: d, save, busy }: Section) {
         d.cases.map((c) => (
           <article key={c.id} className="mc-case">
             <small>
-              {c.id} · v{c.revision}　{stamp(c.submitted)}
+              {d.tasks[c.task]}　/　{c.id} · v{c.revision}　{stamp(c.submitted)}
             </small>
             <p>{c.source}</p>
             {['approved', 'rejected'].map((decision) => (
@@ -1100,25 +1271,38 @@ function Review({ data: d, save, busy }: Section) {
   )
 }
 
-function Cases({ data: d, save, busy }: Section) {
+function Cases({
+  data: d,
+  save,
+  busy,
+  generate,
+  recover,
+}: Section & { generate: Generate; recover?: (r: Recoverable) => void }) {
+  const { modal } = App.useApp()
   const [id, choose] = useState('')
   const [editing, edit] = useState<Case | null>(null)
+  const [task, setTask] = useState('')
   const [text, setText] = useState('')
   const [checked, agree] = useState(false)
   const grant = d.invites[0]
+  const allowed = options(d.tasks).filter((t) => grant?.tasks.includes(t.value))
+  const selectedTask = editing?.task || allowed.find((t) => t.value === task)?.value || allowed[0]?.value
+  const drafts = d.recoverable?.filter((r) => r.task === 'requirements') ?? []
   const all = [
     ...d.presets,
     ...d.cases
       .filter((c) => c.state === 'approved')
-      .map((c) => ({ ...c, title: '自拟案例 ' + c.id.slice(-5), task: 'requirements' })),
+      .map((c) => ({ ...c, title: '自拟案例 ' + c.id.slice(-5) + ' · ' + d.tasks[c.task] })),
   ]
-  const active = all.find((x) => x.id === id) ?? all[0]
+  const active = all.find((x) => x.id === id) ?? all.find((x) => grant?.tasks.includes(x.task)) ?? all[0]
+  const request = modelRun(d.tenant, grant?.username ?? '', active)
+  const pending = request.pending
   const selected = d.catalog.find((m) => m.key === d.policy.routes[active.task])
   // A manager sees workspace-wide usage, which cannot be deducted from a personal limit.
   const remaining = grant && !d.admin ? Math.max(0, grant.attempts - d.budget.attempts) : null
   const message = !grant?.valid
     ? '真实调用仅限有效特邀用户。'
-    : remaining === 0
+    : remaining === 0 && !pending
       ? '本账号已用完特邀次数，请联系平台管理员。'
       : !grant.tasks.includes(active.task)
         ? '该任务不在特邀范围内。'
@@ -1161,23 +1345,67 @@ function Cases({ data: d, save, busy }: Section) {
             </small>
             <p>{active.source}</p>
           </article>
-          <div>
-            <Button
-              type="primary"
-              disabled={!!message}
-              loading={busy}
-              onClick={() =>
-                save('run', { case_id: active.id, revision: active.revision, task: active.task })
-              }
-            >
-              生成待核对草稿
+          {pending && !busy && (
+            <Alert
+              type="warning"
+              showIcon
+              message="上次生成结果待查"
+              description="原编号重试会优先返回已有回执。若上次请求未被受理，将按当前配置生成一次。"
+            />
+          )}
+          <div className="mc-connect-buttons">
+            <Button type="primary" disabled={!!message} loading={busy} onClick={() => generate(request)}>
+              {pending && !busy ? '用原编号重试' : '生成待核对草稿'}
             </Button>
+            {pending && !busy && (
+              <Button
+                disabled={!!message || remaining === 0}
+                onClick={() =>
+                  modal.confirm({
+                    title: '另发一次生成请求？',
+                    content: '上次请求可能已计费。另发请求会使用新编号，可能再次扣费并占用一次特邀额度。',
+                    okText: '确认另发',
+                    cancelText: '取消',
+                    onOk: () => generate(request, true),
+                  })
+                }
+              >
+                另发新请求
+              </Button>
+            )}
           </div>
           <p className="sub">{message || '仅发送本次已核准的虚构案例，草稿不会自动写入客户档案。'}</p>
         </div>
       </Panel>
-      {grant?.valid && grant.tasks.includes('requirements') && (
-        <Panel title="自拟虚构需求" note="仅用于客户需求提取。修改已通过的版本后，必须重新审核。">
+      {recover && drafts.length > 0 && (
+        <Panel
+          title="待转入的草稿"
+          note="仅显示本账号尚未转入的需求草稿。转入后可从工作台继续审核，无需再次调用模型。"
+        >
+          {drafts.map((r) => (
+            <article className="mc-recovery" key={r.attempt_id}>
+              <div>
+                <b>
+                  {all.find((x) => x.id === r.case_id && x.revision === r.revision)?.title || r.case_id} ·
+                  v{r.revision}
+                </b>
+                <span>
+                  {r.model}　/　{stamp(r.started)} 生成
+                </span>
+                <small>{stamp(r.expires)} 前可转入</small>
+              </div>
+              <Button disabled={busy} onClick={() => recover(r)}>
+                继续转入
+              </Button>
+            </article>
+          ))}
+        </Panel>
+      )}
+      {grant?.valid && allowed.length > 0 && (
+        <Panel
+          title="自拟虚构案例"
+          note="按特邀范围选择任务。提交后须经审核才可调用模型，修改原文需重新审核。"
+        >
           <div className="mc-form">
             {editing && (
               <div>
@@ -1194,11 +1422,27 @@ function Cases({ data: d, save, busy }: Section) {
                 </Button>
               </div>
             )}
+            <Field label="任务">
+              <Select
+                aria-label="自拟案例任务"
+                value={selectedTask}
+                disabled={!!editing || busy}
+                options={allowed}
+                onChange={(value) => {
+                  setTask(value)
+                  agree(false)
+                }}
+              />
+            </Field>
             <Input.TextArea
-              aria-label="虚构需求原话"
+              aria-label={selectedTask === 'requirements' ? '虚构需求原话' : '虚构案例原话'}
               rows={4}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              disabled={busy}
+              onChange={(e) => {
+                setText(e.target.value)
+                agree(false)
+              }}
               maxLength={2000}
               placeholder="请勿提交真人对话、姓名、地址或任何联系方式。"
             />
@@ -1207,7 +1451,7 @@ function Cases({ data: d, save, busy }: Section) {
             </Checkbox>
             <div>
               <Button
-                disabled={!checked || text.trim().length < 4}
+                disabled={!checked || text.trim().length < 4 || !grant.tasks.includes(selectedTask)}
                 loading={busy}
                 onClick={async () => {
                   if (
@@ -1215,6 +1459,7 @@ function Cases({ data: d, save, busy }: Section) {
                       'cases',
                       {
                         source: text,
+                        task: selectedTask,
                         fictional: true,
                         case_id: editing?.id,
                         revision: editing?.revision,
@@ -1235,10 +1480,11 @@ function Cases({ data: d, save, busy }: Section) {
           {d.cases.map((c) => (
             <article key={c.id} className="mc-case">
               <small>
-                {c.id} · v{c.revision}　{names[c.state]}
+                {d.tasks[c.task]}　/　{c.id} · v{c.revision}　{names[c.state]}
               </small>
               <p>{c.source}</p>
               <Button
+                disabled={busy || !grant.tasks.includes(c.task)}
                 onClick={() => {
                   edit(c)
                   setText(c.source)

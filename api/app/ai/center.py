@@ -13,7 +13,7 @@ from sqlalchemy import case, delete, func, select
 from app.common import RetryKey, check_scope, iso, now, require, token_hash, uid, utc
 from app.saas import CenterDB, Identity, Membership, PortalSession, Workspace
 
-from . import connections
+from . import connections, transfer
 from .center_ledger import (
     DEADLINE,
     POOLS,
@@ -113,6 +113,7 @@ class Revoke(Input):
 
 
 class Submission(Input):
+    task: Task = "requirements"
     source: str = Field(min_length=4, max_length=2000)
     fictional: Literal[True]
     case_id: Identifier | None = None
@@ -151,7 +152,7 @@ def audit(db, workspace, action, target):
 def purge_workspace(db, tenant_id):
     """Discard case bodies and capability grants. Never roll back a reservation."""
     serialize(db)
-    for table in (Fiction, Invitation, Policy, Audit):
+    for table in (transfer.PendingReview, Fiction, Invitation, Policy, Audit):
         db.execute(delete(table).where(table.workspace == tenant_id))
     # Keep the aggregate ledger without an account name or plaintext case.
     for row in db.scalars(select(Attempt).where(Attempt.workspace == tenant_id)):
@@ -195,7 +196,7 @@ def confirm_case(db, body):
         require(item["task"] == body.task and body.revision == 1, "预置案例与任务或版本不匹配", 409)
         return item["source"]
     row = fiction_source(db, body)
-    require(row.state == "approved" and body.task == "requirements", "当前版本尚未经审核或用途不符", 409)
+    require(row.state == "approved" and body.task == row.task, "当前版本尚未经审核或用途不符", 409)
     return row.source
 
 
@@ -339,11 +340,13 @@ def overview(db: CenterDB):
         "catalog": [model_view(row, connection, platform) for row, connection in db.execute(catalog)],
         **({"credential_storage": connections.storage_ready()} if platform else {}),
         "policy": policy_view(policy),
+        "recoverable": transfer.available(db, policy),
         "invites": [invite_view(row) for row in db.scalars(invites.limit(100))],
         "presets": [{"id": key, **entry, "revision": 1} for key, entry in BASE_CASES.items()],
         "cases": [
             {
                 "id": row.key,
+                "task": row.task,
                 "source": row.source,
                 "revision": row.revision,
                 "state": row.state,
@@ -458,6 +461,12 @@ def revoke(body: Revoke, db: CenterDB):
     check_scope(grant)
     grant.revoked = True
     grant.generation += 1
+    db.execute(
+        delete(transfer.PendingReview).where(
+            transfer.PendingReview.workspace == grant.workspace,
+            transfer.PendingReview.username == grant.username,
+        )
+    )
     audit(db, grant.workspace, "撤销特邀", body.username)
     return invite_view(grant)
 
@@ -466,13 +475,16 @@ def revoke(body: Revoke, db: CenterDB):
 def submit(body: Submission, db: CenterDB):
     serialize(db)
     grant = privilege(db)
-    check_scope("requirements" in grant.tasks)
+    check_scope(body.task in grant.tasks)
     safe_text(body.source)
     if body.case_id:
         row = fiction_source(db, body)
+        require(row.task == body.task, "修改时不能更换案例用途，请另建案例。", 409)
         row.revision += 1
     else:
-        row = Fiction(key=uid("FC"), workspace=grant.workspace, username=grant.username, revision=1)
+        row = Fiction(
+            key=uid("FC"), workspace=grant.workspace, username=grant.username, task=body.task, revision=1
+        )
         db.add(row)
     row.submitted, row.source, row.state = now(), body.source, "pending"
     audit(db, grant.workspace, "提交虚构案例", f"{row.key} · v{row.revision}")
@@ -627,9 +639,10 @@ def run(body: Run, db: CenterDB, key: RetryKey):
     attempt.status, attempt.elapsed_ms = status, elapsed
     try:
         session_guard(db, context)
-        grant, _, _, current = request_policy(db, body)
+        grant, current_source, _, current = request_policy(db, body)
         check_scope(
             generation == grant.generation
+            and current_source == source
             and current.key == attempt.model_key
             and current.version == attempt.version
             and current.revised == attempt.price_at
@@ -639,6 +652,8 @@ def run(body: Run, db: CenterDB, key: RetryKey):
             attempt.status = "withheld"
         db.commit()
         raise HTTPException(403, "权限或版本已变化，结果未展示") from None
+    if candidate is not None:
+        transfer.stage(db, attempt, grant, source, candidate)
     return {"receipt": receipt(attempt), "candidate": candidate}
 
 

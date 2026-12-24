@@ -17,6 +17,8 @@ import { ArrowRightLeft, Check, Info, Plus, SlidersHorizontal, UserRound } from 
 import { type Customer, type Go, type Match, type Profile, api, read, money } from '../shared/api'
 import { Badge, Busy, Heading } from '../shared/ui'
 import { describe } from './profile'
+import ModelSubmission from './ModelSubmission'
+import { matchMaterials } from './matchMaterials'
 import { useWorkspace } from '../shared/workspace'
 type Part = { field: string; points: number; weight: number; unknown: boolean }
 type Item = Match & { score_parts?: Part[] }
@@ -350,6 +352,13 @@ export default function Matches({
           最多对比三套，待核实房源不能推荐或预约。
         </span>
         <div className="actions">
+          {c && !trial && result.data?.match_id && !result.isError && (
+            <ModelSubmission
+              task="advisor"
+              materials={matchMaterials(all, c.profile)}
+              key={result.data.match_id}
+            />
+          )}
           {c && !trial && (
             <Button onClick={() => go('P06', c.id, 'message')}>核对沟通草稿 · {list.length} 套</Button>
           )}

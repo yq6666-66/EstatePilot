@@ -7,10 +7,12 @@ import { SVGRenderer } from 'echarts/renderers'
 import { Drawer } from 'antd'
 import { api } from '../../shared/api'
 import type { User } from '../../shared/api'
+import { labels } from '../profile'
 import { Banner, Failure, Heading, useLoad } from './common'
 import { dateLabel, day, iso, local, minutesLabel, moment, weekday } from './models'
 import type { Evaluation, StoreReport, WorkflowProps } from './models'
 import { useWorkspace } from '../../shared/workspace'
+import './liveReviews.css'
 
 use([GridComponent, TooltipComponent, AriaComponent, LineChart, SVGRenderer])
 function DailyChart({ trend, cutoff }: Pick<StoreReport, 'trend'> & { cutoff: string }) {
@@ -332,6 +334,172 @@ export function StoreBoard({ session, initialAction }: WorkflowProps) {
   )
 }
 
+const reviewLabels: Record<string, string> = {
+  ...labels,
+  rooms_required: '户型硬性要求',
+  'exception.destination': '例外 · 目的地',
+  'exception.transport': '例外 · 交通方式',
+  'exception.minutes': '例外 · 时长上限',
+  'exception.max_rent': '例外 · 租金上限',
+}
+const percent = (rate: number | null) => (rate === null ? '待测' : (100 * rate).toFixed(1) + '%')
+const waitTime = (ms: number | null) => (ms === null ? '未知' : ms.toLocaleString('zh-CN') + ' ms')
+
+function LiveReviews({ live }: Pick<Evaluation, 'live'>) {
+  const fields = [...live.fields].sort((a, b) => b.modified - a.modified || b.applied - a.applied)
+  return (
+    <>
+      <section className="wf-panel">
+        <div className="wf-panel-header">
+          <h2>真实模型 · 需求草稿审核</h2>
+          <span className="wf-note">虚构案例 · 累计转入 {live.drafts} 份</span>
+        </div>
+        <div className="wf-pad wf-body">
+          <dl className="review-totals">
+            <div>
+              <dt>确认保存</dt>
+              <dd>{live.reviewed}</dd>
+            </div>
+            <div>
+              <dt>待审核</dt>
+              <dd>{live.pending}</dd>
+            </div>
+            <div>
+              <dt>整稿拒绝</dt>
+              <dd>{live.rejected}</dd>
+            </div>
+            <div>
+              <dt>已采纳字段改值占比</dt>
+              <dd>
+                {percent(live.edit_rate)}
+                {live.applied > 0 && (
+                  <span>
+                    {live.modified} / {live.applied} 项
+                  </span>
+                )}
+              </dd>
+            </div>
+          </dl>
+          {live.unconfirmed > 0 && (
+            <span className="wf-danger">另有 {live.unconfirmed} 份缺少有效回执，未计入确认保存。</span>
+          )}
+          {!live.reviewed ? (
+            <p className="wf-note">
+              {live.drafts ? '尚无确认保存的模型草稿。' : '本店尚未从模型中心转入需求草稿。'}
+              经纪人核对并确认保存后才计入审核。生成候选、预览和暂存均不计入。
+            </p>
+          ) : (
+            <p className="wf-note">
+              直接采纳 {live.accepted} 项，改值后采纳 {live.modified} 项。 未采纳 {live.not_adopted}{' '}
+              项、与原档相同 {live.unchanged} 项、仅人工调整 {live.manual} 项均不计入分母。
+            </p>
+          )}
+        </div>
+        {fields.length > 0 && (
+          <div className="wf-table-scroll review-scroll" role="region" aria-label="字段分布" tabIndex={0}>
+            <table className="wf-table review-breakdown" aria-label="已保存草稿的字段修改分布">
+              <thead>
+                <tr>
+                  <th>需求字段</th>
+                  <th>直接采纳</th>
+                  <th>改值采纳</th>
+                  <th>未采纳</th>
+                  <th>与原档相同</th>
+                  <th>仅人工调整</th>
+                  <th>改值占比</th>
+                </tr>
+              </thead>
+              <tbody>
+                {fields.map((f) => (
+                  <tr key={f.path}>
+                    <th scope="row">{reviewLabels[f.path]}</th>
+                    <td>{f.accepted}</td>
+                    <td>{f.modified}</td>
+                    <td>{f.not_adopted}</td>
+                    <td>{f.unchanged}</td>
+                    <td>{f.manual}</td>
+                    <td>
+                      <span className="review-ratio">
+                        {f.edit_rate !== null && (
+                          <span aria-hidden="true">
+                            <i style={{ width: f.edit_rate * 100 + '%' }} />
+                          </span>
+                        )}
+                        {percent(f.edit_rate)}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      {live.drafts > 0 && (
+        <section className="wf-panel">
+          <div className="wf-panel-header">
+            <h2>提示词与模型版本对照</h2>
+            <span className="wf-note">
+              全店模型等待 · P50 {waitTime(live.p50_ms)}　P95 {waitTime(live.p95_ms)}
+            </span>
+          </div>
+          <div className="wf-table-scroll review-scroll" role="region" aria-label="版本统计" tabIndex={0}>
+            <table
+              className="wf-table review-breakdown review-versions"
+              aria-label="提示词与模型版本对照"
+            >
+              <thead>
+                <tr>
+                  <th>提示词版本</th>
+                  <th>模型及版本</th>
+                  <th>确认保存</th>
+                  <th>待审 / 拒绝</th>
+                  <th>改值 / 采纳</th>
+                  <th>有计时 / 转入</th>
+                  <th>等待 P50</th>
+                  <th>等待 P95</th>
+                </tr>
+              </thead>
+              <tbody>
+                {live.versions.map((v) => (
+                  <tr key={[v.model, v.version, v.prompt].join('|')}>
+                    <th scope="row">{v.prompt}</th>
+                    <td>
+                      {v.model}
+                      <div className="wf-note">{v.version}</div>
+                    </td>
+                    <td>{v.reviewed}</td>
+                    <td>
+                      {v.pending} / {v.rejected}
+                    </td>
+                    <td>
+                      {percent(v.edit_rate)}
+                      {v.applied > 0 && (
+                        <div className="wf-note">
+                          {v.modified} / {v.applied}
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      {v.timed} / {v.drafts}
+                    </td>
+                    <td>{waitTime(v.p50_ms)}</td>
+                    <td>{waitTime(v.p95_ms)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="wf-pad wf-note">
+            {live.timed} 份转入草稿有模型计时，含待审和拒绝。P50 和 P95 分别为第 50 和第 95 百分位耗时。
+            各版本处理的案例可能不同，审核改值和模型等待不能推算准确率或人工节时。
+          </p>
+        </section>
+      )}
+    </>
+  )
+}
+
 const rows = [
   [
     '核心字段提取准确率',
@@ -368,7 +536,7 @@ export function EvaluationBoard({ session }: WorkflowProps) {
   )
   return (
     <section className="wf-page">
-      <Heading title="AI 效果分析" caption={store + '　 /　匿名评估报告　 /　仅统计获准查看的实测批次'}>
+      <Heading title="AI 效果分析" caption={store + '　 /　门店累计汇总　 /　仅显示统计结果'}>
         <button className="wf-button" onClick={() => setOpen(true)}>
           <ListFilter size={16} />
           指标口径
@@ -382,11 +550,11 @@ export function EvaluationBoard({ session }: WorkflowProps) {
       {loading && !data && <Banner>正在读取授权汇总…</Banner>}
       {data && (
         <>
-          <Banner>尚无可查看的实测报告。当前展示计算口径，样例回放不计入评估。</Banner>
+          <LiveReviews live={data.live} />
           <section className="wf-panel">
             <div className="wf-panel-header">
-              <h2>核心指标</h2>
-              <span className="wf-note">暂无授权实测批次</span>
+              <h2>独立评测与配对试验</h2>
+              <span className="wf-note">暂无授权实测批次，门店审核与样例回放均不计入</span>
             </div>
             <div className="wf-table-scroll">
               <table className="wf-table wf-eval">
@@ -441,7 +609,9 @@ export function EvaluationBoard({ session }: WorkflowProps) {
               {tab === 2 && (
                 <>
                   <strong>成本未知</strong>
-                  <span className="wf-note">暂无真实模型用量及计价记录。回放和手工分别统计。</span>
+                  <span className="wf-note">
+                    本报告没有独立评测费用。模型调用费用以模型中心的结算记录为准。
+                  </span>
                 </>
               )}
               {tab === 3 && (
@@ -457,8 +627,8 @@ export function EvaluationBoard({ session }: WorkflowProps) {
           </section>
           <section className="wf-panel wf-pad wf-body">
             <div className="wf-row between">
-              <h2>本地草稿记录</h2>
-              <span className="wf-note">仅反映演示操作</span>
+              <h2>样例回放与手工记录</h2>
+              <span className="wf-note">审核数含直接手工保存，不含真实模型草稿</span>
             </div>
             <div className="wf-row">
               {[
@@ -483,6 +653,21 @@ export function EvaluationBoard({ session }: WorkflowProps) {
         rootClassName="wf-drawer"
       >
         <div className="wf-body">
+          <div className="wf-spaced">
+            <strong>门店审核 · 已采纳字段改值占比</strong>
+            <p>
+              改值采纳数 ÷（直接采纳数 + 改值采纳数）。逐项对照原档、带原文依据的首稿和保存定稿。
+              沿用原档或清空建议记为未采纳，三者相同单列。无有效引用的字段仅统计人工调整。
+              预算例外分为目的地、交通方式、时长和上限四项。数值或文字变更不直接代表提取错误。
+            </p>
+          </div>
+          <div className="wf-spaced">
+            <strong>版本对照 · 模型等待</strong>
+            <p>
+              每份转入草稿只取一次模型回执中的耗时。按耗时升序排列，将样本数乘以百分位比例，
+              向上取整后取对应位置的耗时。缺少计时的草稿不参与排序。
+            </p>
+          </div>
           {rows.map(([k, , , explain]) => (
             <div key={k} className="wf-spaced">
               <strong>{k}</strong>

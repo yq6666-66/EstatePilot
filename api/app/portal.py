@@ -131,7 +131,9 @@ def live_spaces(db, username):
 def cleanup(db):
     """Repeatable, bounded reclamation. Access expiry also applies before the sweep."""
     from app.ai.center import purge_workspace
+    from app.ai.transfer import sweep
 
+    sweep(db)
     db.execute(delete(PortalSession).where(PortalSession.expires_at <= now()))
     db.execute(delete(Attempt).where(Attempt.until <= now()))
     for link in db.scalars(

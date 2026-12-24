@@ -110,14 +110,37 @@ export type StoreReport = {
   trend: { date: string; new_customers: number; visits: number }[]
   stages: Record<string, number>
 }
+type ReviewCounts = {
+  accepted: number
+  modified: number
+  applied: number
+  edit_rate: number | null
+  not_adopted: number
+  unchanged: number
+  manual: number
+}
+type ReviewSummary = ReviewCounts & {
+  drafts: number
+  reviewed: number
+  pending: number
+  rejected: number
+  unconfirmed: number
+  timed: number
+  p50_ms: number | null
+  p95_ms: number | null
+}
 export type Evaluation = {
   replay_drafts: number
   manual_drafts: number
   reviewed: number
   edited: number
   live_samples: number
+  live: ReviewSummary & {
+    fields: (ReviewCounts & { path: string })[]
+    versions: (ReviewSummary & { model: string; version: string; prompt: string })[]
+  }
   accuracy: null
-  edit_rate: null
+  edit_rate: number | null
   time_saved: null
   unauthorized_appointments: number
   unauthorized_messages: number
@@ -151,7 +174,7 @@ export async function api<T>(
   const anonymous = ['/portal/login', '/portal/register', '/portal/guest'].includes(path)
   if (context && !boot && !anonymous) h.set('X-EP-Context', context)
   if (body !== undefined) h.set('Content-Type', 'application/json')
-  if (method !== 'GET')
+  if (method !== 'GET' && !(path === '/models/run' && h.has('Idempotency-Key')))
     h.set('Idempotency-Key', path.match(/^\/actions\/([^/]+)\/confirm$/)?.[1] || crypto.randomUUID())
   let r: Response
   try {
@@ -189,6 +212,48 @@ export async function api<T>(
   }
   return result
 }
+
+// Keep just an operation number per account and case version, including across a tab reload.
+export function modelRun(
+  tenant: string,
+  username: string,
+  { id, revision, task }: { id: string; revision: number; task: string },
+) {
+  const slot = 'ep-model-run:' + JSON.stringify([tenant, username, id, revision, task])
+  const pending = sessionStorage.getItem(slot)
+  return {
+    pending: !!pending,
+    async send<T extends { receipt: { status: string } }>(fresh = false) {
+      // A late response can clear storage while a remounted view still offers the retry.
+      const previous = fresh ? null : pending || sessionStorage.getItem(slot)
+      const key = previous || crypto.randomUUID()
+      sessionStorage.setItem(slot, key)
+      const clear = () => {
+        if (sessionStorage.getItem(slot) === key) sessionStorage.removeItem(slot)
+      }
+      try {
+        const response = await api<T>(
+          '/models/run',
+          'POST',
+          { case_id: id, revision, task },
+          { 'Idempotency-Key': key },
+        )
+        if (response.receipt.status && response.receipt.status !== 'reserved') clear()
+        return response
+      } catch (error) {
+        // An earlier attempt may have been accepted even when a later retry loses permission.
+        if (
+          !previous &&
+          error instanceof ApiError &&
+          [400, 401, 403, 404, 409, 422].includes(error.status)
+        )
+          clear()
+        throw error
+      }
+    },
+  }
+}
+
 export const preview = (action: string, customer: Customer | null, payload: object) =>
   api<Preview>('/actions/preview', 'POST', {
     action,

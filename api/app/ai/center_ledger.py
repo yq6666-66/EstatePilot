@@ -90,6 +90,7 @@ class Fiction(RegistryBase):
     key: Mapped[str] = mapped_column(primary_key=True)
     workspace: Mapped[str] = mapped_column(index=True)
     username: Mapped[str]
+    task: Mapped[str] = mapped_column(default="requirements", server_default="requirements")
     revision: Mapped[int]
     state: Mapped[str]
     source: Mapped[str]

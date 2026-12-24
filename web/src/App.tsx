@@ -44,6 +44,8 @@ import Workbench from './features/Workbench'
 import Customers from './features/Customers'
 import ReviewProfile from './features/ReviewProfile'
 import Matches from './features/Matches'
+import type { ModelOverview } from './features/ModelCenter'
+import { ModelAccess } from './features/ModelSubmission'
 import { WorkspaceContext } from './shared/workspace'
 import { channel, PortalContext, portalTitles, restart, type Portal } from './portal/common'
 import EnterpriseLogin from './portal/Login'
@@ -237,6 +239,28 @@ function Desk({
   })
   const customers = cust.data || [],
     customer = customers.find((c) => c.id === id) ?? null
+  const modelAgent = agent && !!space && !portal?.platform && !portal?.guest
+  const modelKey = ['/models', space?.id, portal?.principal, user.id, portal?.platform, space?.admin]
+  const modelAccess = useQuery({
+    queryKey: modelKey,
+    queryFn: read<ModelOverview>('/models'),
+    enabled: modelAgent && !enterprisePage,
+    select: (d) => d.invites.find((i) => i.valid)?.tasks ?? [],
+  })
+  const modelTasks = modelAgent && !modelAccess.isError ? (modelAccess.data ?? []) : []
+  const showModels = modelTasks.includes('requirements')
+  const access = modelTasks.length
+    ? {
+        tasks: modelTasks,
+        redact: [
+          user.id,
+          user.name,
+          portal?.principal ?? '',
+          ...customers.flatMap((c) => [c.name, c.id]),
+          ...(portal?.members ?? []).flatMap((m) => [m.name, m.account_id, m.username]),
+        ],
+      }
+    : null
   const tasks = useQuery({ queryKey: ['/tasks'], queryFn: read<Task[]>('/tasks'), enabled: agent })
   const pending = (tasks.data || []).filter((t) => t.status === 'pending')
   const homes = useQuery({
@@ -414,7 +438,11 @@ function Desk({
               {hasDesk && (
                 <button onClick={openMode} aria-label="运行模式和演示时间">
                   <Clock size={16} />
-                  {mode === 'manual' ? '手工录入' : '样例回放'}
+                  {page === 'models' || (page === 'P04' && action?.startsWith('draft:'))
+                    ? '录入设置'
+                    : mode === 'manual'
+                      ? '手工录入'
+                      : '样例回放'}
                 </button>
               )}
               {portal ? (
@@ -447,7 +475,20 @@ function Desk({
                     platform={portal.platform}
                     admin={!!space?.admin}
                     tenant={space?.id || ''}
-                    principal={portal.principal || ''}
+                    modelKey={modelKey}
+                    startWithCases={action === 'requirements'}
+                    review={
+                      modelAgent
+                        ? {
+                            customers,
+                            openDraft: (draft) => {
+                              void client.invalidateQueries({ queryKey: ['/drafts'] })
+                              void client.invalidateQueries({ queryKey: modelKey })
+                              go('P04', draft.customer_id || undefined, 'draft:' + draft.id)
+                            },
+                          }
+                        : undefined
+                    }
                   />
                 ) : page === 'access' || page === 'support' ? (
                   <Sharing {...{ go, session, customers }} />
@@ -465,22 +506,24 @@ function Desk({
               </div>
             ) : (
               <Suspense fallback={<Busy />}>
-                <div key={[page, id, action, user.id].join(':')}>
-                  {page === 'P02' || page === 'tasks' ? (
-                    <Workbench {...{ session, customers, go }} all={page === 'tasks'} />
-                  ) : page === 'P03' ? (
-                    <Customers {...{ customers, customer, go, refresh }} />
-                  ) : page === 'P04' ? (
-                    <ReviewProfile {...{ customer, go, refresh, session, action }} />
-                  ) : page === 'P05' ? (
-                    <Matches {...{ customers, customer, go, action }} />
-                  ) : (
-                    <Workflow
-                      {...{ page, session, customer, customers, go, refresh }}
-                      initialAction={action}
-                    />
-                  )}
-                </div>
+                <ModelAccess.Provider value={access}>
+                  <div key={[page, id, action, user.id].join(':')}>
+                    {page === 'P02' || page === 'tasks' ? (
+                      <Workbench {...{ session, customers, go, showModels }} all={page === 'tasks'} />
+                    ) : page === 'P03' ? (
+                      <Customers {...{ customers, customer, go, refresh }} />
+                    ) : page === 'P04' ? (
+                      <ReviewProfile {...{ customer, go, refresh, session, action, showModels }} />
+                    ) : page === 'P05' ? (
+                      <Matches {...{ customers, customer, go, action }} />
+                    ) : (
+                      <Workflow
+                        {...{ page, session, customer, customers, go, refresh }}
+                        initialAction={action}
+                      />
+                    )}
+                  </div>
+                </ModelAccess.Provider>
               </Suspense>
             )}
           </div>

@@ -155,6 +155,12 @@ def registry_init(engine):
             raise RuntimeError("企业版必须使用独立空库或已标记的企业库，拒绝使用其他环境")
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public"))
         RegistryBase.metadata.create_all(conn)
+        if "ai_fiction" in current:
+            conn.execute(
+                text(
+                    "ALTER TABLE public.ai_fiction ADD COLUMN IF NOT EXISTS task VARCHAR NOT NULL DEFAULT 'requirements'"
+                )
+            )
         # Shared synthetic, read-only catalogue. Enterprise workspaces shadow it with a private table.
         if "listings" not in current:
             Listing.__table__.create(conn)

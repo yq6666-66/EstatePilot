@@ -1,6 +1,6 @@
 [project]
 name = "estatepilot-api"
-version = "0.2.0"
+version = "0.5.0"
 description = "EstatePilot 多企业租赁业务模拟试点"
 requires-python = ">=3.13,<3.14"
 dependencies = [

@@ -1,10 +1,11 @@
 """Read projections. History follows the customer. Closed handoffs expose no client records."""
 
-from collections import Counter
+import re
+from collections import Counter, defaultdict
 from datetime import datetime, time, timedelta
 
 from fastapi import APIRouter
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 
 from app import sharing
 from app.ai import guard_text
@@ -26,6 +27,8 @@ from app.common import (
 )
 from app.contracts import Suggestion
 from app.core import homes, needs_review
+from app.domain import Profile
+from app.domain.profile import BudgetException
 from app.models import (
     Account,
     Appointment,
@@ -327,6 +330,174 @@ def store_tasks(db: DB, user: User, as_of: str | None = None, owner_id: str | No
     return store_report(db, user, as_of, owner_id)["overdue_tasks"]
 
 
+REVIEW_PATHS = (Profile.model_fields.keys() - {"exception"}) | {
+    f"exception.{key}" for key in BudgetException.model_fields
+}
+REVIEW_OUTCOMES = ("accepted", "modified", "not_adopted", "unchanged", "manual")
+
+
+def review_fields(initial, source, previous, final):
+    """Record outcomes only. A saved profile includes inherited values and unchecked suggestions."""
+    evidence = {
+        key
+        for key, quote in initial.get("evidence", {}).items()
+        if isinstance(quote, str)
+        and quote.strip()
+        and quote in source
+        and key not in initial.get("unverified", [])
+    }
+
+    def flatten(profile):
+        values = {key: profile.get(key, field.default) for key, field in Profile.model_fields.items()}
+        exception = values.pop("exception") or {}
+        for key in BudgetException.model_fields:
+            values[f"exception.{key}"] = exception.get(key)
+        return values
+
+    before, proposed = flatten(previous), flatten(initial["profile"])
+    outcomes = {}
+    for path, value in flatten(final).items():
+        candidate = proposed[path]
+        if path.partition(".")[0] not in evidence or candidate in (None, ""):
+            if value != before[path]:
+                outcomes[path] = "manual"
+        elif value == before[path] == candidate:
+            outcomes[path] = "unchanged"
+        elif value == before[path] or value in (None, ""):
+            outcomes[path] = "not_adopted"
+        elif value == candidate:
+            outcomes[path] = "accepted"
+        else:
+            outcomes[path] = "modified"
+    return outcomes
+
+
+def version_label(value):
+    if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,131}", value):
+        try:
+            guard_text(value)
+            return value
+        except ValueError:
+            pass
+    return "未知"
+
+
+def field_counts(counts):
+    applied = counts["accepted"] + counts["modified"]
+    return {
+        **{outcome: counts[outcome] for outcome in REVIEW_OUTCOMES},
+        "applied": applied,
+        "edit_rate": counts["modified"] / applied if applied else None,
+    }
+
+
+class ReviewSummary:
+    def __init__(self):
+        self.statuses = Counter()
+        self.outcomes = Counter()
+        self.elapsed = []
+
+    def add(self, status, outcomes, elapsed):
+        self.statuses[status] += 1
+        self.outcomes.update(outcomes.values())
+        if type(elapsed) is int and elapsed >= 0:
+            self.elapsed.append(elapsed)
+
+    def report(self):
+        # Nearest rank. No interpolation of a latency that was never observed.
+        samples = sorted(self.elapsed)
+        n = len(samples)
+        return {
+            "drafts": self.statuses.total(),
+            "reviewed": self.statuses["saved"],
+            "pending": self.statuses["open"],
+            "rejected": self.statuses["rejected"],
+            "unconfirmed": self.statuses["unconfirmed"],
+            **field_counts(self.outcomes),
+            "timed": n,
+            "p50_ms": samples[(n - 1) // 2] if n else None,
+            "p95_ms": samples[(95 * n - 1) // 100] if n else None,
+        }
+
+
+def live_reviews(db, store):
+    # Attribution follows the acting store at confirmation, even after customer transfers.
+    stmt = (
+        select(
+            Draft.id,
+            Draft.status,
+            Draft.initial["origin"].label("origin"),
+            Event.id.label("event_id"),
+            Event.snapshot["live_fields"].label("fields"),
+        )
+        .select_from(Draft)
+        .join(Account, Account.id == Draft.user_id)
+        .outerjoin(
+            Operation,
+            and_(
+                Operation.draft_id == Draft.id,
+                Operation.user_id == Draft.user_id,
+                Operation.customer_id == Draft.customer_id,
+                Operation.action == "profile.save",
+                Operation.state == "succeeded",
+            ),
+        )
+        .outerjoin(
+            Event,
+            and_(
+                Event.action_id == Operation.id,
+                Event.customer_id == Draft.customer_id,
+                Event.actor_id == Draft.user_id,
+                Event.kind.in_(("profile.save", "profile.new")),
+            ),
+        )
+        .where(
+            Draft.mode == "live",
+            func.coalesce(Event.snapshot["actor_store"].as_string(), Account.store) == store,
+        )
+    )
+    total = ReviewSummary()
+    versions = defaultdict(ReviewSummary)
+    fields = defaultdict(Counter)
+    seen = set()
+    for row in db.execute(stmt):
+        if row.id in seen:
+            continue
+        seen.add(row.id)
+        origin = row.origin if isinstance(row.origin, dict) else {}
+        version = tuple(version_label(origin.get(key)) for key in ("model", "version", "prompt"))
+        status, outcomes = row.status, {}
+        if status == "saved" and row.event_id:
+            if isinstance(row.fields, dict):
+                outcomes = {
+                    path: value
+                    for path, value in row.fields.items()
+                    if path in REVIEW_PATHS and value in REVIEW_OUTCOMES
+                }
+            else:
+                # Rebuild older events from frozen inputs only, never from today's customer profile.
+                draft = db.get(Draft, row.id)
+                event = db.get(Event, row.event_id)
+                previous = draft.initial.get("base_profile", {} if event.kind == "profile.new" else None)
+                final = event.snapshot.get("profile")
+                if previous is not None and final is not None:
+                    outcomes = review_fields(draft.initial, draft.source, previous, final)
+        elif status not in {"open", "rejected"}:
+            status = "unconfirmed"
+        for path, outcome in outcomes.items():
+            fields[path][outcome] += 1
+        for summary in (total, versions[version]):
+            summary.add(status, outcomes, origin.get("elapsed_ms"))
+    return {
+        **total.report(),
+        "fields": [{"path": path, **field_counts(counts)} for path, counts in sorted(fields.items())],
+        "versions": [
+            {"model": model, "version": version, "prompt": prompt, **summary.report()}
+            for (model, version, prompt), summary in sorted(versions.items())
+        ],
+    }
+
+
 @router.get("/reports/evaluation")
 def evaluation(db: DB, user: User):
     check_scope(user.role in {"manager", "evaluator"})
@@ -339,11 +510,18 @@ def evaluation(db: DB, user: User):
             .where(Account.store == user.store, Draft.mode == mode)
         )
 
-    reviews = [
-        e
-        for e in db.scalars(select(Event).where(Event.kind.in_(["profile.save", "profile.new"])))
-        if e.snapshot.get("actor_store", "store01") == user.store
-    ]
+    # Keep existing local/manual counts separate from confirmed model imports.
+    reviews = db.scalars(
+        select(Event.snapshot["edited_paths"])
+        .outerjoin(Operation, Operation.id == Event.action_id)
+        .outerjoin(Draft, Draft.id == Operation.draft_id)
+        .where(
+            Event.kind.in_(["profile.save", "profile.new"]),
+            func.coalesce(Event.snapshot["actor_store"].as_string(), "store01") == user.store,
+            or_(Draft.mode.is_(None), Draft.mode != "live"),
+        )
+    ).all()
+    live = live_reviews(db, user.store)
 
     def unapproved(model, action):
         check = (
@@ -369,10 +547,11 @@ def evaluation(db: DB, user: User):
         "replay_drafts": n("replay"),
         "manual_drafts": n("manual"),
         "reviewed": len(reviews),
-        "edited": sum(bool(e.snapshot.get("edited_paths")) for e in reviews),
-        "live_samples": 0,
+        "edited": sum(bool(paths) for paths in reviews),
+        "live_samples": live["reviewed"],
+        "live": live,
         "accuracy": None,
-        "edit_rate": None,
+        "edit_rate": live["edit_rate"],
         "time_saved": None,
         "unauthorized_appointments": unapproved(Appointment, "appointment.create"),
         "unauthorized_messages": unapproved(Message, "message.send"),

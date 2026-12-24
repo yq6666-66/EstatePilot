@@ -72,6 +72,7 @@ def save(c, sample="full", cid=CID, version=2):
     example = next(e for e in call(c, "/examples") if e["id"] == sample)
     d = call(c, "/drafts", {"text": example["text"], "customer_id": cid, "mode": "replay"})
     data = {"draft_id": d["id"], "name": "林女士", "text": d["text"], "profile": d["profile"]}
+    data["draft_revision"] = d["revision"]
     return do(c, "profile.save", data, cid, version)
 
 
@@ -116,13 +117,10 @@ def test_draft_guard_edit_and_issue_new_customer(site):
     assert call(site, "/drafts", body, key="same")["id"] == d["id"]
     call(site, "/drafts", {"text": "找两居", "mode": "manual"}, key="same", code=409)
     count = len(call(site, "/customers"))
-    p = preview(
-        site,
-        "profile.save",
-        {"name": "唐女士", "draft_id": d["id"], "profile": d["profile"], "text": d["text"]},
-        None,
-        None,
-    )
+    payload = {"name": "唐女士", "draft_id": d["id"], "profile": d["profile"], "text": d["text"]}
+    preview(site, "profile.save", payload, None, None, code=409)
+    payload["draft_revision"] = d["revision"]
+    p = preview(site, "profile.save", payload, None, None)
     change = {"profile": {**d["profile"], "rooms": 1}, "revision": 1, "name": "唐女士", "selected": ["rooms"]}
     updated = call(site, "/drafts/" + d["id"], change, method="PATCH")
     assert updated["revision"] == 2 and updated["name"] == "唐女士"
@@ -130,11 +128,13 @@ def test_draft_guard_edit_and_issue_new_customer(site):
     assert [item["revision"] for item in history] == [1, 2]
     assert history[0]["profile"] == d["profile"] and history[1]["selected"] == ["rooms"]
     commit(site, p, code=409)
+    # A second tab may still be editing v1 when it requests its first preview.
+    preview(site, "profile.save", payload, None, None, code=409)
     assert len(call(site, "/customers")) == count
     receipt = do(
         site,
         "profile.save",
-        {"name": "唐女士", "draft_id": d["id"], "profile": updated["profile"], "text": d["text"]},
+        {**payload, "draft_revision": updated["revision"], "profile": updated["profile"]},
         None,
         None,
     )

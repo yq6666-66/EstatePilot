@@ -89,13 +89,15 @@
   min-width: 134px;
   max-width: 280px;
 }
-.mc-connect .ant-modal-body {
+.mc-connect .ant-modal-body,
+.mc-result .ant-modal-body {
   max-height: calc(100dvh - 176px);
   overflow: auto;
   padding: 2px 4px;
   margin: 0 -4px;
 }
-.mc-connect.ant-modal {
+.mc-connect.ant-modal,
+.mc-result.ant-modal {
   top: clamp(16px, 6vh, 60px);
   padding-bottom: 16px;
 }
@@ -223,6 +225,46 @@
 .mc-form + .mc-case {
   margin-top: 14px;
 }
+.mc-recovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+  padding: 16px var(--ep-inset);
+  border-top: 1px solid var(--line);
+}
+.mc-recovery > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mc-recovery span {
+  font-size: 14px;
+  color: var(--muted);
+}
+.mc-target {
+  display: grid;
+  grid-template-columns: 5em minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding: 14px;
+  margin: 8px 0 16px;
+  background: #f1f5ed;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.mc-target > :is(p, .ant-alert) {
+  grid-column: 1 / -1;
+}
+.mc-target label {
+  font-weight: 600;
+}
+.mc-target .ant-select {
+  width: 100%;
+  min-width: 0;
+}
 .mc-quota {
   padding: 18px var(--ep-inset);
   border-top: 1px solid var(--line);
@@ -291,10 +333,8 @@
   margin-bottom: 16px;
 }
 @media (max-width: 760px) {
-  .mc-output {
-    max-height: 60dvh;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+  .mc-target {
+    grid-template-columns: minmax(0, 1fr);
   }
   .mc-output :is(table, tbody) {
     display: block;

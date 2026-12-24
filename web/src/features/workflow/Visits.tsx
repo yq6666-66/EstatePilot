@@ -1,4 +1,5 @@
 import { useWorkspace } from '../../shared/workspace'
+import ModelSubmission from '../ModelSubmission'
 import { useState } from 'react'
 import { ChevronRight, ImageOff, ListPlus, Save, Sparkles, X } from 'lucide-react'
 import { api, money } from '../../shared/api'
@@ -440,6 +441,12 @@ function VisitEditor({
                 {busy ? '整理中…' : '整理逐套反馈'}
               </button>
             </div>
+            <ModelSubmission
+              task="viewing"
+              materials={[{ label: '本次带看口述', text: raw }]}
+              listings={homes}
+              disabled={busy || review.blocked}
+            />
             {hint && <Banner>{hint}</Banner>}
             {unresolved && (
               <Banner kind="warn">

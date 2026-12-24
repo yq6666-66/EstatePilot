@@ -71,6 +71,11 @@ class DraftBody(Mode):
     customer_id: str | None = None
 
 
+class TransferRequest(Input):
+    attempt_id: str = Field(min_length=1, max_length=96)
+    customer_id: str | None = Field(default=None, min_length=1, max_length=96)
+
+
 class DraftPatch(Input):
     revision: int
     profile: Profile
@@ -279,6 +284,13 @@ def create_draft(body: DraftBody, retry_key: RetryKey, db: DB, user: Agent):
     return as_draft(d)
 
 
+@router.post("/drafts/from-model")
+def transfer_draft(body: TransferRequest, retry_key: RetryKey, db: DB, user: Agent):
+    from app.ai.transfer import import_review
+
+    return as_draft(import_review(db, user, body, retry_key))
+
+
 @router.get("/drafts")
 def drafts(db: DB, user: Agent):
     rows = db.scalars(
@@ -309,7 +321,10 @@ def draft_versions(did: str, db: DB, user: Agent):
     snapshots = {1: draft.initial, draft.revision: draft.current}
     for row in db.scalars(select(PreviousDraft).where(PreviousDraft.draft_id == did)):
         snapshots[row.revision] = row.snapshot
-    return [{"revision": n, **snapshots[n]} for n in sorted(snapshots)]
+    return [
+        {"revision": n, **{k: v for k, v in snapshots[n].items() if k != "base_profile"}}
+        for n in sorted(snapshots)
+    ]
 
 
 def open_draft(db, user, did, revision):

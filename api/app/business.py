@@ -167,6 +167,7 @@ def validate(db, user, c, action, p):
     if action == "profile.save":
         if p["draft_id"]:
             d = draft_for(db, user, p["draft_id"])
+            require(d.revision == p.get("draft_revision"), "草稿已变化，请从工作台重新打开并核对", 409)
             require(
                 d.status == "open"
                 and d.customer_id == (c.id if c else None)
@@ -284,6 +285,10 @@ def apply(db, user, c, op):
             data["edited_paths"] = [
                 key for key, v in c.profile.items() if draft.initial["profile"].get(key) != v
             ]
+            if draft.mode == "live":
+                from app.readmodels import review_fields
+
+                data["live_fields"] = review_fields(draft.initial, draft.source, previous, c.profile)
         changed = {key for key, value in c.profile.items() if previous.get(key) != value}
         data.update(changed_paths=sorted(changed), source_ids=p["source_ids"])
         for sid in p["source_ids"]:

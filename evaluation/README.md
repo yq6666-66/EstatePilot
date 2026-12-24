@@ -41,11 +41,59 @@ uv run --project api python -m pytest api/tests/test_domain_matching.py api/test
 
 示例中目标价提取正确，无依据增加一项最高租金，人工去除该项，三项结果分别为 1/1、1/1、1/2。这是判分示例。正式报告还需逐项核对题面泄漏、证据质量、真人配对用时、实际执行的预约与消息。
 
-## 外部模型边界
+## 独立需求提取评测
 
-演示接口提供手工录入与样例回放。受限的需求候选适配器在 [provider.py](../api/app/ai/provider.py)，仅支持独立评估进程。该进程需同时满足 `APP_ENV=evaluation`、`AI_MODE=live` 及已审核的 `ProviderConfig.approved=True`，并提供经核定的合成题、HTTPS 服务、模型与预算。检查脚本和演示站点都不会构造该批次。
+### 1. 本机预检
 
-0.2.0 的实际批次必须使用[共享费用账本](../09-技术文档/多模型管理中心.md)。仅离线模拟传输可以使用进程内记账。供应商端点仍未配置，未开展正式模型评估或真人输入。运行真实批次前还需依照[合规与安全方案](../06-合规与安全/README.md)完成服务核验、费用授权及留存安排。
+在仓库根目录执行。第一条只读候选集的 `cases.jsonl`，第二条仅运行进程内模拟测试。两者均不读底稿、密钥或平台库，也不请求模型。
+
+```powershell
+uv run --project api --offline --frozen python evaluation/batch.py preflight .private/holdout-v1
+uv run --project api --offline --frozen python -m pytest api/tests/test_evaluation_runner.py -q
+```
+
+[预检器](../api/app/ai/evaluation_inputs.py)只接受仓库 `.private` 下的独立批次目录。每行一题，顶层为 `id、base_date、timezone、existing_profile、turns`。每轮有连续编号 `turn`、有序日期 `date`、说话人 `speaker` 和 `fragments`。每段仅含题内唯一的 `id` 与原话 `text`。按原顺序拼接同轮片段，客户各轮之间换行。仅客户原话进入业务提取请求。题号、日期标签、经纪人发言、原档案、分组与答案均不发送。
+
+预检只显示计数、摘要、版本与价卡上界。核对重复题号、去空白和标点后的重复文本、缺项、时间顺序、敏感信息和请求长度。缺失或不合格、重复、空集均返回非零退出码。**结构通过不能证明题目独立或已经双审。** 有上下文依赖的题需人工复查投影能否独立成立，尤其注意经纪人提问、已有档案和相对日期。仅凭投影不能判断的题不得纳入本协议。原始来源、相似情节和泄漏排查按[判分方案](../07-质量与风险/指标口径与判分示例.md)另行核实。
+
+### 2. 双审、冻结与授权
+
+保留初标原件。在新的本机私有批次目录内放置复核后锁定的 `cases.jsonl`。评分人单独保管 `rubric.jsonl`，每题只含 `id、group、paths、expected`，按上文统一语义值和所有计分路径。保留独立复核、争议裁决、原始来源分组与排除依据。生成进程不读评分文件，只核对预先登记的摘要。
+
+由负责人据实填写 `manifest.json`，不自动生成批准标记。缺少任一项、版本不符或清单多出字段时禁止执行。
+
+| 清单字段 | 核验方式 |
+| --- | --- |
+| `batch、annotator、reviewer` | 唯一批次代号和两名不同评审的匿名代号。限 1 至 64 个英文字母、数字、下划线或连字符 |
+| `planned、cases_sha256、projection_sha256、contract` | 取该目录预检输出的同名项，保留完整对象。冻结题面字节、客户投影、业务请求模板、模型版本与价卡 |
+| `group_counts` | 对象，键为上文五类中文全名，每类至少 20 个独立来源，合计等于计划题数。评分时核实分布 |
+| `rubric_sha256` | 评分人提供冻结评分文件原始字节的 SHA-256 小写十六进制摘要，换行和编码变化也会使摘要失效 |
+| `synthetic、independently_reviewed、adjudicated、leakage_checked、projection_approved、pricing_verified、frozen` | 分别确认合成来源、独立复核、分歧裁决、泄漏排查、实际客户文本投影、计费上界与最终冻结。各项须有真实依据才能填布尔值 `true` |
+
+以下示例中的 `batch-name` 表示已冻结的私有目录。该检查仍离线，只比对题面与清单，输出 `manifest_sha256` 供负责人核准。
+
+```powershell
+uv run --project api --offline --frozen python evaluation/batch.py preflight .private/batch-name --frozen
+```
+
+### 3. 收费生成
+
+受控服务端使用 `evaluation/batch.py run .private/batch-name`。不得在演示站点或测试任务内启动。按[合规与安全方案](../06-合规与安全/README.md)事先取得费用、留存与外发授权，核实官方服务版本及价格、供应商预算和数据库权限。服务端环境需同时具备 `APP_ENV=evaluation`、`AI_MODE=live`、单独核准的 `EP_APPROVED_EVALUATION_SHA256`、指向平台同一 PostgreSQL 计费库的 `EP_EVALUATION_LEDGER_URL` 和平台密钥存储所用的 `EP_MODEL_MASTER_KEY`。不要将凭据放入命令行、文件或日志。账本连接只需读取模型和连接、读取及写入评测回执，不运行初始化和迁移。
+
+[执行器](../api/app/ai/evaluation_runner.py)仅认平台已验证的 `https://api.deepseek.com`、`deepseek-flash` 及登记版本 `DeepSeek-V4.1-Flash-1214`，使用业务侧 `compatible.prepare` 和 `center.validate_candidate`。登记版本和模型别名无法证明供应商内部权重未变。项目已登记价卡为每百万输入 2 元、输出 8 元，单次最高预留 0.024576 元。100 题逐题一次上界为 2.4576 元。以上属于项目冻结配置，执行前仍要复核适用价格。共享账本同时控制 10 元总额和 6 元评测分池，含其他批次已花费及待核金额。
+
+每题只启动一次。预留提交后才发请求。已启动但格式无效的回复计失败，按实际用量结算。超时、连接失效、用量不明或模型变更时停止后续调用，保留待核预留并标明剩余未启动题。输出 `results.jsonl` 逐行落盘，含清单摘要、题号、状态、回执和可用候选。候选可能含原话引用，仅供本机授权人员核对。命令只显示计数及费用汇总，未结算金额不能当成实付。中断、残缺或重复启动时核对平台原回执，不覆盖文件、不自动补发。旧版 [ApprovedBatch](../api/app/ai/provider.py) 的独立端点白名单仍为空，旧提示词和新业务结果不可混算。
+
+### 4. 生成后单独判分
+
+确认批次关闭并核对回执后，将冻结的 `rubric.jsonl` 放入隔离的评分副本。评分人逐题核对可用候选的 `evidence`、`profile` 和 `unverified`，只用有依据的候选项登记首稿。空档案默认值不能当作提取结果。每份可用首稿须在 `reviews.jsonl` 有一条人工语义记录，包含 `id、receipt_id、draft`。仅在有可比人工定稿时加上 `"review":"compared"` 和真实 `final`。未提供定稿默认 `no_final`，可另按事实填写 `rejected` 或 `changed_input`。不得拿标准答案替代人工定稿。
+
+```powershell
+uv run --project api --offline --frozen python evaluation/adjudicate.py .private/batch-name
+uv run --project api --offline --frozen python evaluation/score.py .private/batch-name/records.jsonl
+```
+
+第一条先核对生成记录，再加载冻结评分口径与人工判定，校验后新建 `records.jsonl` 并输出汇总。第二条可独立复算。评分副本需保留原题面、清单和完整回执。人工判定不齐、回执重复、状态待核、冻结摘要或分组不符均停止。无可比定稿时修改率为 `null`。只覆盖部分样本时披露已启动数与缺口，不能宣称达到独立评估目标。
 
 ## 复算真人配对结果
 

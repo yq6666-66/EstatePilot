@@ -6,6 +6,7 @@ import { Banner, ClientPicker, Failure, Heading, useLoad, useReview, useUnsaved 
 import { dateLabel, moment, time, toError } from './models'
 import type { Appointment, Handoff, Task, WorkflowProps } from './models'
 import { useWorkspace } from '../../shared/workspace'
+import ModelSubmission from '../ModelSubmission'
 
 const labels = {
   pending: '待接收',
@@ -361,6 +362,12 @@ export default function Handoffs(props: WorkflowProps) {
                   placeholder="逐项核对租赁要求、预算例外、带看反馈、待处理事项与承诺。"
                 />
                 {suggested && <Banner>{suggested}</Banner>}
+                <ModelSubmission
+                  task="handover"
+                  materials={[{ label: '当前交接摘要', text: summary }]}
+                  redact={data?.staff.flatMap((member) => [member.name, member.id])}
+                  disabled={locked}
+                />
                 <button
                   className="wf-button primary"
                   disabled={!summary.trim() || locked}

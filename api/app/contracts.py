@@ -27,6 +27,7 @@ class Save(Input):
     profile: Profile
     text: str = Field(default="", max_length=5000)
     draft_id: Ident | None = None
+    draft_revision: int | None = Field(default=None, ge=1)
     source_ids: list[Ident] = Field(default_factory=list, max_length=50)
 
 

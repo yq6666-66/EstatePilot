@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { App, Button } from 'antd'
-import { Plus, Sparkles, ChevronRight, PencilLine, CalendarClock } from 'lucide-react'
+import { Plus, Sparkles, ChevronRight, PencilLine, CalendarClock, Cpu } from 'lucide-react'
 import {
   type Appointment,
   type Customer,
@@ -15,7 +15,7 @@ import {
   api,
   dayTime,
 } from '../shared/api'
-import { Heading, DraftBadge, LinkButton, Busy } from '../shared/ui'
+import { Heading, DraftBadge, LinkButton, Busy, Mode } from '../shared/ui'
 import { useWorkspace } from '../shared/workspace'
 type Entry = {
   id: string
@@ -25,17 +25,20 @@ type Entry = {
   kind: string
   status: string
   name: string
+  mode?: string
 }
 export default function Workbench({
   session,
   customers,
   go,
   all,
+  showModels,
 }: {
   session: Session
   customers: Customer[]
   go: Go
   all: boolean
+  showModels: boolean
 }) {
   const [tab, setTab] = useState(all ? '待处理' : '优先任务'),
     [chosen, setChosen] = useState('')
@@ -44,7 +47,10 @@ export default function Workbench({
     queryKey: ['/appointments'],
     queryFn: read<Appointment[]>('/appointments'),
   })
-  const drafts = useQuery({ queryKey: ['/drafts'], queryFn: read<Draft[]>('/drafts') })
+  const drafts = useQuery({
+    queryKey: ['/drafts'],
+    queryFn: read<(Draft & { name?: string })[]>('/drafts'),
+  })
   const hands = useQuery({ queryKey: ['/handoffs'], queryFn: read<Handoff[]>('/handoffs') })
   const { message, modal } = App.useApp()
   const { examples } = useWorkspace()
@@ -92,8 +98,9 @@ export default function Workbench({
     id: d.id,
     cid: d.customer_id || undefined,
     at: d.created_at,
-    name: customers.find((c) => c.id === d.customer_id)?.name || '新客户',
+    name: customers.find((c) => c.id === d.customer_id)?.name || d.name || '新客户',
     kind: 'draft',
+    mode: d.mode,
     title: d.text || '手工录入的需求',
     status: '待审核',
   }))
@@ -196,9 +203,16 @@ export default function Workbench({
           </>
         }
         actions={
-          <Button type="primary" icon={<Plus size={19} />} onClick={() => go('P04')}>
-            新建客户需求
-          </Button>
+          <>
+            {showModels && (
+              <Button icon={<Cpu size={17} />} onClick={() => go('models', undefined, 'requirements')}>
+                真实模型提取
+              </Button>
+            )}
+            <Button type="primary" icon={<Plus size={19} />} onClick={() => go('P04')}>
+              新建客户需求
+            </Button>
+          </>
         }
       />
       <div className="stats">
@@ -252,7 +266,10 @@ export default function Workbench({
                 {today(t.at) ? stamp(t.at).slice(11) : dayTime(t.at).slice(0, 5)}
               </span>
               <b>{t.name}</b>
-              <span>{t.title}</span>
+              <span>
+                {t.mode === 'live' && '真实模型 · '}
+                {t.title}
+              </span>
               <strong
                 className={t.status === '已逾期' ? 'red' : t.kind === 'advice' ? 'bronze' : 'green'}
               >
@@ -268,7 +285,11 @@ export default function Workbench({
             <h3>
               <Sparkles size={19} /> {row?.kind === 'draft' ? '草稿核对' : '跟进建议'}
             </h3>
-            {examples && row?.cid === 'C-024' && session.mode === 'replay' && <DraftBadge />}
+            {row?.mode ? (
+              <Mode mode={row.mode} />
+            ) : (
+              examples && row?.cid === 'C-024' && session.mode === 'replay' && <DraftBadge />
+            )}
           </div>
           {row ? (
             <>
@@ -291,6 +312,8 @@ export default function Workbench({
                     创建周五提醒
                   </Button>
                 </>
+              ) : row.kind === 'draft' ? (
+                <p>核对原话和选中的字段，确认后才会写入客户档案。</p>
               ) : (
                 <p>核对{row.kind === 'handoff' ? '待接手摘要' : '任务和客户信息'}后再继续。</p>
               )}

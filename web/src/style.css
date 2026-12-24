@@ -575,6 +575,7 @@ small {
 }
 .advice .sub {
   margin: 0 0 17px;
+  overflow-wrap: anywhere;
 }
 .advice blockquote {
   background: var(--paper);
@@ -737,6 +738,38 @@ mark {
 .source .hint,
 .source p {
   margin: 18px 0;
+  overflow-wrap: anywhere;
+}
+.model-entry,
+.model-instructions,
+.model-origin {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+.model-entry {
+  padding: 14px;
+  background: var(--soft);
+  border-radius: 6px;
+  justify-items: start;
+}
+.model-origin {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.model-origin b {
+  color: var(--pine);
+}
+.model-origin svg {
+  vertical-align: text-bottom;
+}
+.model-summary,
+.questions span {
+  overflow-wrap: anywhere;
 }
 .inputPanel > label,
 .nameField {

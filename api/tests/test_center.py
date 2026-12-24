@@ -169,8 +169,8 @@ def refresh(c):
     return portal["active"]
 
 
-def login(app, username, password=None):
-    c = TestClient(app, base_url="https://testserver")
+def login(app, username, password=None, *, client_ip="testclient"):
+    c = TestClient(app, base_url="https://testserver", client=(client_ip, 50000))
     if password:
         call(c, "/portal/login", {"username": username, "password": password})
     else:
@@ -600,3 +600,163 @@ def test_cross_process_retry_refusal_then_late_reconciliation(live_registry, mon
         assert (
             usage_after["attempts"] == 2 and usage_after["spent"] == "0.000149" and usage_after["held"] == "0"
         )
+
+
+@pytest.fixture
+def review_trial(live_registry, monkeypatch):
+    app, op = live_registry
+    monkeypatch.setenv("EP_MODEL_MASTER_KEY", uuid4().hex)
+    monkeypatch.setitem(center.ADAPTERS, "compatible", lambda spec: GOOD)
+    username = "rev_" + uuid4().hex[:10]
+    c = login(app, username, client_ip="192.0.2.20")
+    space = refresh(c)
+    model = install(op, "compatible", model=username)
+    assign(op, space, [model])
+    grant(op, space, username)
+    return c, op, space, username, app
+
+
+def test_live_import_review_confirmation_and_matching(review_trial):
+    from test_api import call as business
+    from test_api import commit, preview
+
+    c, op, space, _, app = review_trial
+    count = len(business(c, "/customers"))
+    answer = call(c, "/run", DEFAULT, key="review-one")
+    rid = answer["receipt"]["id"]
+    before = call(c)["budget"]
+    assert call(c, "/run", DEFAULT, key="review-one")["candidate"] is None
+    assert call(c)["recoverable"][0]["attempt_id"] == rid
+    assert not call(op)["recoverable"]
+    with Session(app.state.engine) as db:
+        stage = db.get(center.transfer.PendingReview, rid)
+        assert "target" not in stage.ciphertext and "三千" not in stage.ciphertext
+    body = {"attempt_id": rid}
+    path = "/drafts/from-model"
+    business(c, "/drafts", {"text": "租房", "mode": "live"}, code=422)
+    business(c, path, {**body, "profile": {"target": 10}}, code=422)
+    draft = business(c, path, body, key="import-once")
+    assert draft["origin"]["attempt_id"] == rid and draft["mode"] == "live"
+    assert draft["profile"]["target"] == 3000 and draft["evidence"]["target"] == "预算三千左右"
+    assert not call(c)["recoverable"]
+    assert business(c, path, body)["id"] == draft["id"]
+    assert business(c, path, body, key="import-once")["id"] == draft["id"]
+    assert len(business(c, "/drafts")) == 1 and call(c)["budget"] == before
+    business(c, path, {**body, "customer_id": "C-024"}, code=409)
+    result = business(
+        c,
+        "/drafts/" + draft["id"],
+        {
+            "revision": 1,
+            "name": "方女士",
+            "profile": {**draft["profile"], "target": 3100},
+        },
+        method="PATCH",
+    )
+    assert result["revision"] == 2 and result["origin"] == draft["origin"]
+    payload = {"text": draft["text"], "draft_id": draft["id"], "profile": result["profile"], "name": "方女士"}
+    payload["draft_revision"] = result["revision"]
+    p = preview(c, "profile.save", payload, None, None)
+    assert len(business(c, "/customers")) == count
+    saved = commit(c, p)
+    assert commit(c, p)["customer_id"] == saved["customer_id"]
+    record = business(c, "/customers/" + saved["customer_id"])
+    assert record["profile"]["target"] == 3100
+    assert (
+        len(
+            business(c, "/matches/preview", {"customer_id": record["id"], "version": record["version"]})[
+                "items"
+            ]
+        )
+        == 300
+    )
+    assert len(business(c, "/customers")) == count + 1
+    assert not business(c, "/appointments") and not business(c, "/outbox")
+    business(c, path, body, code=409)
+    call(c, "/portal/switch", {"id": space, "account_id": "manager"})
+    refresh(c)
+    report = business(c, "/reports/evaluation")
+    assert report["live_samples"] == 1 and report["accuracy"] is None
+    assert "方女士" not in str(report) and "三千左右" not in str(report)
+
+
+def test_live_import_respects_tenant_agent_revocation_and_case_version(review_trial):
+    from test_api import call as business
+
+    c, op, space, username, app = review_trial
+    path = "/drafts/from-model"
+    rid = call(c, "/run", DEFAULT)["receipt"]["id"]
+    body = {"attempt_id": rid}
+    other = login(app, "other_" + uuid4().hex[:8])
+    business(other, path, body, code=403)
+    call(c, "/portal/switch", {"id": space, "account_id": "xu"})
+    refresh(c)
+    assert not call(c)["recoverable"]
+    business(c, path, body, code=403)
+    call(c, "/portal/switch", {"id": space, "account_id": "zhou"})
+    refresh(c)
+    call(op, "/revoke", {"workspace": space, "username": username})
+    assert not call(c)["recoverable"]
+    business(c, path, body, code=409)
+    grant(op, space, username)
+    business(c, path, body, code=409)
+    source = {"source": "预算三千左右，地铁附近。", "fictional": True}
+    key = call(c, "/cases", source)["id"]
+    version = {"case_id": key, "revision": 1}
+    call(op, "/review", {**version, "decision": "approved"})
+    result = call(c, "/run", {**DEFAULT, **version})
+    call(c, "/cases", {**source, **version, "source": "调整为两千左右。"})
+    assert not call(c)["recoverable"]
+    business(c, path, {"attempt_id": result["receipt"]["id"]}, code=409)
+    assert not business(c, "/drafts")
+
+
+def test_expiry_old_profile_and_rejection(review_trial, monkeypatch):
+    from test_api import call as business
+
+    c, _, _, _, app = review_trial
+    monkeypatch.setitem(
+        center.ADAPTERS,
+        "compatible",
+        lambda spec: Reply(
+            '{"changes":{"max_rent":3200},"evidence":{"max_rent":"最多 3200 元"},"questions":[]}', 100, 50
+        ),
+    )
+    request = dict(DEFAULT, case_id="update")
+    rid = call(c, "/run", request)["receipt"]["id"]
+    path = "/drafts/from-model"
+    with Session(app.state.engine) as db, db.begin():
+        db.get(center.transfer.PendingReview, rid).expires = now() - timedelta(seconds=1)
+    assert not call(c)["recoverable"]
+    business(c, path, {"attempt_id": rid}, code=409)
+    customer = business(c, "/customers/C-024")
+    rid = call(c, "/run", request)["receipt"]["id"]
+    body = {"attempt_id": rid, "customer_id": "C-024"}
+    draft = business(c, path, body)
+    assert draft["profile"] == {**customer["profile"], "max_rent": 3200}
+    assert draft["version"] == customer["version"]
+    business(c, "/drafts/" + draft["id"] + "/reject", {"revision": 1})
+    assert not business(c, "/drafts")
+    business(c, path, body, code=409)
+    assert business(c, "/customers/C-024") == customer
+
+
+def test_fiction_task_is_review_bound_and_cannot_become_a_customer(review_trial, monkeypatch):
+    from test_api import call as business
+
+    c, op, *_ = review_trial
+    monkeypatch.setitem(
+        center.ADAPTERS,
+        "compatible",
+        lambda spec: Reply('{"suggestion":"可考虑该房源","evidence":["近地铁"]}', 100, 50),
+    )
+    body = {"task": "advisor", "source": "这套房近地铁。", "fictional": True}
+    item = call(c, "/cases", body)
+    row = {"case_id": item["id"], "revision": 1}
+    call(c, "/cases", {**body, "task": "handover"}, 403)
+    call(op, "/review", {**row, "decision": "approved"})
+    call(c, "/run", {**row, "task": "requirements"}, 409)
+    call(c, "/cases", {**row, **body, "task": "requirements"}, 409)
+    result = call(c, "/run", {**row, "task": "advisor"})
+    assert result["candidate"]["evidence"] == ["近地铁"] and not call(c)["recoverable"]
+    business(c, "/drafts/from-model", {"attempt_id": result["receipt"]["id"]}, code=409)

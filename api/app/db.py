@@ -13,6 +13,10 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 ROOT = Path(__file__).resolve().parents[1]
+PG_POOL_SIZE = 5
+PG_OVERFLOW = 10
+# Headroom for the cleanup worker, authentication counters and readiness checks.
+PG_REQUEST_LIMIT = PG_POOL_SIZE + PG_OVERFLOW - 3
 
 
 @dataclass(frozen=True)
@@ -48,7 +52,13 @@ def create_db_engine(cfg: Settings) -> Engine:
             dbapi_conn.execute("PRAGMA foreign_keys=ON")
 
         return engine
-    return create_engine(cfg.url, pool_pre_ping=True, connect_args={"connect_timeout": 8})
+    return create_engine(
+        cfg.url,
+        pool_pre_ping=True,
+        pool_size=PG_POOL_SIZE,
+        max_overflow=PG_OVERFLOW,
+        connect_args={"connect_timeout": 8},
+    )
 
 
 def guard_database(conn: Connection, cfg: Settings) -> None:
