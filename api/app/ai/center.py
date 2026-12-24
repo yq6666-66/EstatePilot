@@ -40,6 +40,7 @@ from .center_ledger import (
 from .evidence import review_candidate
 from .privacy import guard_text
 from .replay import EXAMPLES
+from .suggestion_review import review_hints
 
 router = APIRouter(prefix="/models", tags=["模型中心"])
 router.include_router(connections.router)
@@ -541,7 +542,11 @@ def validate_candidate(task, raw, source):
     guard_text(candidate.model_dump_json())
     if not all(quote.strip() and quote in source for quote in candidate.evidence):
         raise ValueError("候选草稿缺少原文依据")
-    return candidate.model_dump()
+    data = candidate.model_dump()
+    hints = review_hints(task, candidate.suggestion, source)
+    if hints:
+        data["review_hints"] = hints
+    return data
 
 
 def prior_run(db, grant, body, fingerprint):

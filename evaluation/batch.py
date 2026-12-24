@@ -35,8 +35,12 @@ def main():
             summary, _ = inspect_cases(directory)
             summary.update(contract=contract(), freeze_checked=False, requests=0)
             if args.frozen:
-                _, digest = check_freeze(directory, summary)
-                summary.update(freeze_checked=True, manifest_sha256=digest)
+                manifest, digest = check_freeze(directory, summary)
+                summary.update(
+                    freeze_checked=True,
+                    manifest_sha256=digest,
+                    max_cost_fen=manifest.max_cost_fen,
+                )
             ok = summary["structurally_valid"]
         else:
             summary = run_frozen(directory)

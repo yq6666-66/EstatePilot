@@ -145,10 +145,19 @@ def appointment_details(db, c, action, p):
         ),
         f"请填入客户已明确同意{home['name']}和开始时间 {stamp} 的依据",
     )
-    days = re.findall(r"(?:星期|周)([一二三四五六日天])", text)
-    dates = re.findall(r"(?<![\d:])(?:(\d{4})[-/年])?(\d{1,2})[月/\-](\d{1,2})(?![\d:])(?:日|号)?", text)
+    # Only a labelled reply timestamp can be metadata. The quoted appointment
+    # still needs its own day, and every date in the reply must match.
+    reply = re.match(
+        r"^\s*(?:模拟)?客户(?:于)?\s*(?:(?:\d{4}年)?\d{1,2}月\d{1,2}[日号]\s*)?"
+        r"(?:星期|周)[一二三四五六日天]\s*回复\s*:\s*",
+        text,
+    )
+    body = text[reply.end() :] if reply else text
+    days = re.findall(r"(?:星期|周)([一二三四五六日天])", body)
+    dates = re.findall(r"(?<![\d:])(?:(\d{4})[-/年])?(\d{1,2})[月/\-](\d{1,2})(?![\d:])(?:日|号)?", body)
     require(
-        all(day.replace("天", "日") == "一二三四五六日"[local.weekday()] for day in days)
+        (not reply or bool(days or dates))
+        and all(day.replace("天", "日") == "一二三四五六日"[local.weekday()] for day in days)
         and all(
             (int(y or local.year), int(m), int(d)) == (local.year, local.month, local.day)
             for y, m, d in dates

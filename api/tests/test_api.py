@@ -198,6 +198,23 @@ def check_double_submit(c):
     assert len(call(c, "/appointments")) == 2
 
 
+def test_reply_weekday_is_not_the_appointment_date(site):
+    for evidence in (
+        "客户周五回复：我确认周日 10:00 看栖桐苑。",
+        "客户周五回复：我确认12月27日周六 10:00 看栖桐苑。",
+        "客户周五回复：我确认 10:00 看栖桐苑。",
+        "客户周五回复：周六 10:00 看栖桐苑还没确认。",
+        "客户周五回复：取消周六 10:00 看栖桐苑。",
+        "客户周五回复：周五或周六 10:00 看栖桐苑。",
+    ):
+        preview(site, "appointment.create", {**book(), "agreement": evidence}, code=422)
+    evidence = "模拟客户周五回复：我确认12月26日周六 10:00 看澜庭里。"
+    prepared = preview(site, "appointment.create", {**book("B-107", "澜庭里"), "agreement": evidence})
+    assert not call(site, "/appointments")
+    commit(site, prepared)
+    assert call(site, "/appointments")[0]["agreement"] == evidence.replace("：", ":")
+
+
 def test_double_submit_and_closed_action(site):
     for evidence in (
         "周末可能有时间，等周五再定",

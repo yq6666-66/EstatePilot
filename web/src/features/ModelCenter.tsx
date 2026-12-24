@@ -837,6 +837,7 @@ function Analysis({ data: d }: Section) {
 }
 type Candidate = {
   suggestion?: string
+  review_hints?: string[]
   evidence: Record<string, string> | string[]
   questions?: string[]
   profile?: Profile
@@ -869,6 +870,9 @@ function Result({ candidate: c, receipt }: { candidate: Candidate; receipt?: Run
           {receipt.elapsed_ms != null && '　·　' + (receipt.elapsed_ms / 1000).toFixed(2) + ' 秒'}
           {receipt.charged != null && '　·　按价卡估算 ' + currency(receipt.charged)}
         </p>
+      )}
+      {!!c.review_hints?.length && (
+        <Alert type="warning" showIcon message="建议先核对" description={c.review_hints.join(' ')} />
       )}
       {c.suggestion && <p>{c.suggestion}</p>}
       {Array.isArray(c.evidence) ? (

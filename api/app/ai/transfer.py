@@ -154,6 +154,25 @@ def merge_candidate(base, candidate):
     changes = {field: candidate["profile"][field] for field in evidence}
     uncertain = list(candidate["unverified"])
     questions = list(candidate["questions"])
+    # The model did not see this customer's confirmed prices. A new price can
+    # conflict with the other, unchanged price even if its own quote is correct.
+    target = changes.get("target", base.get("target"))
+    cap = changes.get("max_rent", base.get("max_rent"))
+    if (
+        target
+        and cap
+        and target > cap
+        and any(key in changes and changes[key] != base.get(key) for key in ("target", "max_rent"))
+    ):
+        uncertain.extend(("target", "max_rent"))
+        if "max_rent" in changes and "exception" in changes:
+            uncertain.append("exception")
+            del changes["exception"]
+            del evidence["exception"]
+        for key in ("target", "max_rent"):
+            changes.pop(key, None)
+            evidence.pop(key, None)
+        questions.append("新建议与原档案合并后，目标租金高于通常上限。已保留原价，请重新确认两项金额。")
     if (
         "rooms" in changes
         and "rooms_required" not in changes
@@ -178,6 +197,7 @@ def merge_candidate(base, candidate):
     return {
         **candidate,
         "profile": profile,
+        "evidence": evidence,
         "questions": questions,
         "unverified": list(dict.fromkeys(uncertain)),
     }

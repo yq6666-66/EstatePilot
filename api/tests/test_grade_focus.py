@@ -38,24 +38,10 @@ def test_fixed_denominators_and_gate_diagnostic():
     assert groups["limited"]["undetermined"] == 34
     assert groups["unsupported"]["undetermined"] == 2
     assert report["overall"]["correct"] == 16
-    assert report["gate_blocked"]["omitted"] == 15
-    assert sorted(r["id"] for r in report["details"] if r["gate_blocked"]) == [
-        "A03",
-        "A12",
-        "A15",
-        "A16",
-        "C01",
-        "C03",
-        "C04",
-        "C08",
-        "C10",
-        "C12",
-        "C20",
-        "D16",
-        "E04",
-        "E05",
-        "E18",
-    ]
+    assert report["gate_blocked"]["planned"] == 0
+    assert not any(r["gate_blocked"] for r in report["details"])
+    assert grader["blocked_by_gate"](labels["A03"], "单程骑车到北区。")
+    assert grader["blocked_by_gate"](labels["A12"], "步行到园区十分钟以内，最高 3300。")
 
 
 def test_partial_run_statuses_and_no_response_text_in_output():
@@ -86,10 +72,7 @@ def test_partial_run_statuses_and_no_response_text_in_output():
         ("A20", {"transport": ("开车", "平时开车往返")}, "correct"),
         ("C13", {"area": ("松石区或东林区", "松石区或东林区")}, "correct"),
         ("C13", {"area": ("松石区", "松石区")}, "wrong"),
-        ("D03", {"area": ("云港区", "优先找云港区")}, "wrong"),
         ("D13", {"move_in": ("一月八号入住", "一月八号入住")}, "correct"),
-        ("D15", {"max_rent": (4000, "最多四千")}, "wrong"),
-        ("E01", {"rooms": (3, "问三居的价钱")}, "wrong"),
         ("E07", {"rooms": (1, "只接受一居")}, "undetermined"),
     ],
 )
@@ -97,8 +80,28 @@ def test_focus(key, changes, expected):
     assert assess(record(key, **changes))["outcome"] == expected
 
 
+@pytest.mark.parametrize(
+    "key,field,value,quote,expected",
+    [
+        ("D03", "area", "云港区", "优先找云港区", "omitted"),
+        ("D15", "max_rent", 4000, "最多四千", "omitted"),
+        ("E01", "rooms", 3, "问三居的价钱", "correct"),
+    ],
+)
+def test_rejected_value_and_previously_accepted_wrong_answer(key, field, value, quote, expected):
+    row = record(key, **{field: (value, quote)})
+    assert assess(row)["outcome"] == expected
+    assert field in row["candidate"]["unverified"]
+    # Historical records are already through the gate. The grader must still detect those errors.
+    candidate = row["candidate"]
+    candidate["unverified"].remove(field)
+    candidate["profile"][field] = value
+    candidate["evidence"][field] = quote
+    assert assess(row)["outcome"] == "wrong"
+
+
 def test_only_cited_values_count():
-    row = record("A03", commute=(25, "单程骑车必须在二十五分钟以内"))
+    row = record("A03", commute=(25, "单程骑车"))
     assert assess(row)["unverified"]
     row["candidate"]["profile"]["commute"] = 25
     assert assess(row)["outcome"] == "omitted"

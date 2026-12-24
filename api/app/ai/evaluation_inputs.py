@@ -174,6 +174,7 @@ class Freeze(BaseModel):
 
     batch: str = Field(pattern=ID)
     planned: int = Field(ge=100)
+    max_cost_fen: int | None = Field(default=None, ge=1, le=600)
     group_counts: dict[str, int]
     cases_sha256: str = Field(pattern=DIGEST)
     projection_sha256: str = Field(pattern=DIGEST)

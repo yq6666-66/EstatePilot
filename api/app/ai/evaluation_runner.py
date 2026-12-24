@@ -18,6 +18,7 @@ from . import center, compatible, connections
 from .center_ledger import (
     DEADLINE,
     PROMPT_VERSION,
+    UNIT,
     Attempt,
     Catalog,
     ModelConnection,
@@ -139,12 +140,15 @@ def _one(engine, manifest, digest, revision, item):
             input_rate=INPUT_RATE,
             output_rate=OUTPUT_RATE,
         )
+        batch_limit = manifest.planned * UPPER
+        if manifest.max_cost_fen is not None:
+            batch_limit = min(batch_limit, manifest.max_cost_fen * (UNIT // 100))
         try:
             reserve(
                 db,
                 pool=POOL,
                 entry=entry,
-                limit=manifest.planned * UPPER,
+                limit=batch_limit,
                 max_attempts=manifest.planned,
             )
         except HTTPException:

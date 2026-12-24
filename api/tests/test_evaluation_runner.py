@@ -184,6 +184,18 @@ def worker(monkeypatch, batch):
     engine.dispose()
 
 
+def test_frozen_spend_limit_stops_before_provider_dispatch(worker, monkeypatch):
+    engine, manifest, digest, revision, item = worker
+    limited = manifest.model_copy(update={"max_cost_fen": 2})
+    monkeypatch.setattr(
+        runner.compatible, "prepare", lambda *_: lambda: pytest.fail("不可超出批次额度")
+    )
+    with pytest.raises(runner.Blocked, match="额度"):
+        runner._one(engine, limited, digest, revision, item)
+    with Session(engine) as db:
+        assert db.scalar(select(Attempt)) is None
+
+
 def test_actual_candidate_validation_and_frozen_settlement(worker, monkeypatch):
     engine = worker[0]
     calls = []
